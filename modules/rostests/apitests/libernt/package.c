@@ -17,7 +17,7 @@
 #define LOCAL_SIZE          30
 #define CENTRAL_SIZE        46
 #define END_SIZE            22
-#define ENTRY_NAME          "LiberNT.iso"
+#define ENTRY_NAME          "OS8.iso"
 #define ENTRY_NAME_SIZE     (sizeof(ENTRY_NAME) - 1)
 #define PACKAGE_SIZE        (LOCAL_SIZE + ENTRY_NAME_SIZE + IMAGE_SIZE + CENTRAL_SIZE + ENTRY_NAME_SIZE + END_SIZE)
 

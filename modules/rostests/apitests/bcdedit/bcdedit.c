@@ -19,7 +19,7 @@
 #define SECTOR_A        "{11111111-2222-3333-4444-666666666666}"
 #define STARTUP         L"{11111111-2222-3333-4444-777777777777}"
 #define STARTUP_A       "{11111111-2222-3333-4444-777777777777}"
-#define ISO_PATH        L"\\peak\\setup\\LiberNT.iso"
+#define ISO_PATH        L"\\peak\\setup\\OS8.iso"
 #define DONE            "The operation completed successfully.\n"
 #define RUN_HELP        "Run \"bcdedit /?\" for command line assistance.\n"
 
@@ -334,11 +334,11 @@ TestRamdiskEntry(VOID)
               "\nWindows Boot Loader\n"
               "-------------------\n"
               "identifier              " ENTRY_A "\n"
-              "device                  ramdisk=[C:]\\peak\\setup\\LiberNT.iso,{ae5534e0-a924-466c-b836-758539a3ee3a}\n"
+              "device                  ramdisk=[C:]\\peak\\setup\\OS8.iso,{ae5534e0-a924-466c-b836-758539a3ee3a}\n"
               "path                    \\EFI\\LiberNT\\Boot\\winload.efi\n"
               "description             LiberNT Setup\n"
               "loadoptions             RDRAMSIZE=64M KDWATCHDOG=0\n"
-              "osdevice                ramdisk=[C:]\\peak\\setup\\LiberNT.iso,{ae5534e0-a924-466c-b836-758539a3ee3a}\n"
+              "osdevice                ramdisk=[C:]\\peak\\setup\\OS8.iso,{ae5534e0-a924-466c-b836-758539a3ee3a}\n"
               "systemroot              \\Windows\n"
               "\nSetup Ramdisk Options\n"
               "---------------------\n"
@@ -360,11 +360,11 @@ TestRamdiskEntry(VOID)
               "\nWindows Boot Loader\n"
               "-------------------\n"
               "identifier              {default}\n"
-              "device                  ramdisk=[C:]\\peak\\setup\\LiberNT.iso,{ramdiskoptions}\n"
+              "device                  ramdisk=[C:]\\peak\\setup\\OS8.iso,{ramdiskoptions}\n"
               "path                    \\EFI\\LiberNT\\Boot\\winload.efi\n"
               "description             LiberNT Setup\n"
               "loadoptions             RDRAMSIZE=64M KDWATCHDOG=0\n"
-              "osdevice                ramdisk=[C:]\\peak\\setup\\LiberNT.iso,{ramdiskoptions}\n"
+              "osdevice                ramdisk=[C:]\\peak\\setup\\OS8.iso,{ramdiskoptions}\n"
               "systemroot              \\Windows\n");
 
     ok_long(Run(L"/store \"%s\" /enum {ramdiskoptions}", Store), 0);
@@ -382,7 +382,7 @@ TestRamdiskEntry(VOID)
 static VOID
 TestEntryCommands(VOID)
 {
-    ok_long(Run(L"/store \"%s\" /set " ENTRY L" osdevice ramdisk=[boot]\\LiberNT.iso,{ramdiskoptions}", Store), 0);
+    ok_long(Run(L"/store \"%s\" /set " ENTRY L" osdevice ramdisk=[boot]\\OS8.iso,{ramdiskoptions}", Store), 0);
     ok_output(DONE);
     ok_long(Run(L"/store \"%s\" /set " ENTRY L" device boot", Store), 0);
     ok_output(DONE);
@@ -414,7 +414,7 @@ TestEntryCommands(VOID)
               "path                    \\EFI\\LiberNT\\Boot\\winload.efi\n"
               "description             LiberNT Setup\n"
               "loadoptions             RDRAMSIZE=64M KDWATCHDOG=0\n"
-              "osdevice                ramdisk=[boot]\\LiberNT.iso,{ae5534e0-a924-466c-b836-758539a3ee3a}\n"
+              "osdevice                ramdisk=[boot]\\OS8.iso,{ae5534e0-a924-466c-b836-758539a3ee3a}\n"
               "systemroot              \\Windows\n");
     ok_long(Run(L"/store \"%s\" /enum " SECTOR L" /v", Store), 0);
     ok_output("\nReal-mode Boot Sector\n"

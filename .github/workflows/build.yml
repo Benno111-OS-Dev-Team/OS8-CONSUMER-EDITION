@@ -286,22 +286,22 @@ jobs:
 
     - name: Name the CD image
       if: ${{ env.LIVE_CD == 'true' && env.BUILD_TYPE != 'debug' }}
-      run: ln -f ${{steps.configure.outputs.outdir}}/LiberNT.iso ${{steps.configure.outputs.outdir}}/LiberNT-${{steps.images.outputs.tag}}.iso
+      run: ln -f ${{steps.configure.outputs.outdir}}/OS8.iso ${{steps.configure.outputs.outdir}}/OS8-${{steps.images.outputs.tag}}.iso
 
     - name: Upload the CD image
       if: ${{ env.LIVE_CD == 'true' && env.BUILD_TYPE != 'debug' && env.CCACHE_SEED != 'true' }}
       uses: actions/upload-artifact@v7
       with:
-        path: ${{steps.configure.outputs.outdir}}/LiberNT-${{steps.images.outputs.tag}}.iso
+        path: ${{steps.configure.outputs.outdir}}/OS8-${{steps.images.outputs.tag}}.iso
         archive: false
 
     # The CI server tests the Debug disk image of every architecture; the website's browser demo runs the i386 Release one
-    - name: Upload LiberNT.img
+    - name: Upload OS8.img
       if: ${{ (env.LIVE_CD != 'true' || env.BUILD_TYPE == 'debug' || matrix.arch == 'i386') && env.CCACHE_SEED != 'true' }}
       uses: actions/upload-artifact@v7
       with:
-        name: LiberNT-img-${{steps.images.outputs.tag}}
-        path: ${{steps.configure.outputs.outdir}}/LiberNT.img
+        name: OS8-img-${{steps.images.outputs.tag}}
+        path: ${{steps.configure.outputs.outdir}}/OS8.img
 
     - name: Check build dependencies
       run: python3 sdk/tools/depcheck.py ${{steps.configure.outputs.outdir}} --mode depfiles --nested --fail-on-gaps
@@ -441,8 +441,8 @@ jobs:
       if: ${{ matrix.arch == 'amd64' }}
       shell: bash
       run: |
-        ISO=${{steps.configure.outputs.outdir}}/LiberNT-msvc-${{matrix.arch}}-${GITHUB_SHA::11}.iso
-        mv ${{steps.configure.outputs.outdir}}/LiberNT.iso "$ISO"
+        ISO=${{steps.configure.outputs.outdir}}/OS8-msvc-${{matrix.arch}}-${GITHUB_SHA::11}.iso
+        mv ${{steps.configure.outputs.outdir}}/OS8.iso "$ISO"
         echo "path=$ISO" >> "$GITHUB_OUTPUT"
 
     - name: Upload the CD image

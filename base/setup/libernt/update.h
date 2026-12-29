@@ -9,7 +9,7 @@
 
 #define UPDATE_KEY              L"SOFTWARE\\LiberNT\\Update"
 #define UPDATE_STAGE_DIRECTORY  L"$LiberNT.~BT"
-#define UPDATE_STAGE_IMAGE      L"LiberNT.iso"
+#define UPDATE_STAGE_IMAGE      L"OS8.iso"
 #define UPDATE_STAGE_LOADER     L"winload.efi"
 #define UPDATE_STAGE_REQUEST    L"upgrade.ini"
 #define UPDATE_STAGE_SECTION    L"Upgrade"

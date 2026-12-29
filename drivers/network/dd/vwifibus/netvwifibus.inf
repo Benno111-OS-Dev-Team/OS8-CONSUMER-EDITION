@@ -72,7 +72,7 @@ CopyFiles = VWiFiBus.CopyFilesInternal
 vwifibus.sys = 1
 
 [Strings]
-LiberNT               = "LiberNT Team"
+LiberNT               = "OS 8 Team"
 vwifibus.DeviceDesc   = "Virtual WiFi Bus Device"
-vwifibus.ServiceDesc  = "LiberNT Virtual WiFi Bus Driver"
-DiskName              = "LiberNT Virtual WiFi Bus Driver Installation Disk"
+vwifibus.ServiceDesc  = "OS 8 Virtual WiFi Bus Driver"
+DiskName              = "OS 8 Virtual WiFi Bus Driver Installation Disk"

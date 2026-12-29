@@ -1,86 +1,28 @@
-> [English](../../README.md) | [中文](../zh-CN/README.md) | [Français](../fr-FR/README.md) | [Español](../es-ES/README.md) | **日本語** | [العربية](../ar-MA/README.md) | [Українська](../uk-UA/README.md)
-
 <p align="center">
-  <img src="../../media/graphics/branding/libernt-banner.png" width="480" alt="LiberNT">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../media/graphics/branding/os8-banner-dark.png">
+    <img src="../../media/graphics/branding/os8-banner-light.png" width="900" alt="OS 8 Consumer Edition">
+  </picture>
 </p>
 
-> [!IMPORTANT]
-> LiberNT は活発に開発中です。[Releases](https://github.com/LiberNT/LiberNT/releases) ページのビルドはテスト用の Debug プレリリースです。仮想マシンや予備のハードウェアで実行し、普段使いのコンピューターでは実行しないでください。
+# OS 8 — コンシューマーエディション
 
-<div align="center">
+OS 8 はアルファ版であり、テスト専用です。LiberNT と ReactOS を基盤とした独立プロジェクトです。
 
-# [LiberNT](https://libernt.com)
-### 自由な NT オペレーティングシステム
+## ドキュメントとリリース
 
-**NT アーキテクチャへの愛から生まれました。Windows® 11 互換、amd64・arm64・riscv64 対応。**
-
-[![Build](https://img.shields.io/github/actions/workflow/status/LiberNT/LiberNT/build.yml?branch=master&label=Build&style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/LiberNT/LiberNT/actions/workflows/build.yml)
-[![License: GPL 3.0](https://img.shields.io/badge/License-GPL_3.0-0161B6?style=for-the-badge&logo=gnu&logoColor=white)](#ライセンス)
-[![Discord](https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/ETvp4kxHDZ)
-[![Matrix](https://img.shields.io/badge/Matrix-%23libernt-000000?style=for-the-badge&logo=matrix&logoColor=white)](https://matrix.to/#/#libernt:matrix.org)
-
-<img src="https://img.shields.io/github/repo-size/LiberNT/LiberNT?style=flat-square&color=blue" alt="Repo Size">
-<img src="https://img.shields.io/github/stars/LiberNT/LiberNT?style=flat-square&color=yellow" alt="Stars">
-<img src="https://img.shields.io/github/forks/LiberNT/LiberNT?style=flat-square&color=lightgrey" alt="Forks">
-<img src="https://img.shields.io/github/last-commit/LiberNT/LiberNT/master?style=flat-square&color=green" alt="Last Commit">
-<img src="https://img.shields.io/github/issues/LiberNT/LiberNT?style=flat-square&color=orange" alt="Issues">
-
-<br>
-
-[![Download the latest build](https://img.shields.io/badge/Download-Latest_build-0161B6?style=for-the-badge&logo=github&logoColor=white)](https://github.com/LiberNT/LiberNT/releases)
-
-</div>
-
-## スポンサー
-
-<p align="center">
-  <a href="https://github.com/sponsors/ahmedarif193">
-    <img src="https://img.shields.io/badge/Sponsor-LiberNT-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="Sponsor LiberNT">
-  </a>
-</p>
+- [OS 8 README (English)](../../README.md)
+- [Installation](../../INSTALL.md)
+- [OS 8 Releases](https://github.com/Benno111-OS-Dev-Team/OS8-CONSUMER-EDITION/releases)
+- [OS 8 Issues](https://github.com/Benno111-OS-Dev-Team/OS8-CONSUMER-EDITION/issues)
+- [LiberNT — upstream documentation](https://github.com/LiberNT/LiberNT/blob/master/translations/ja-JP/README.md)
+- [GPL-3.0](../../COPYING) · [Credits](../../CREDITS.md)
 
 ---
 
-<p align="center">
-  <img width="1000" alt="arm64 上の LiberNT デスクトップ" src="../../media/graphics/screenshots/libernt-desktop-arm64.png">
-</p>
+## OS 8 に含まれるもの
 
-<p align="center"><sub>arm64 上の LiberNT デスクトップ。QEMU で実行したビルド nt10.0-043-2555</sub></p>
-
----
-
-LiberNT は自由な NT オペレーティングシステムです。名前がそれを表しています。*liber* はラテン語で**自由**を意味します。**Windows® 11 との互換性**を目標とし、自由で実験的な機能の余地も残しています。
-
-LiberNT はカーネル空間のコンポーネントとドライバーに大規模な改良を加えており、安定性と最新のハードウェアを重視し、64 ビットプラットフォーム（**amd64・arm64・riscv64**）に注力しています。
-
-私たちの目標は、長期にわたって保守できるシステムです。**安定していて、信頼でき、効率的**で、組み込み機器でも動作し、最新のオペレーティングシステムが備えるべきあらゆる機能をサポートできるシステムを目指しています。
-
-> [!NOTE]
-> NT は初めてですか？ **NT** は、最新のすべての Windows を支えるアーキテクチャです。カーネル、ドライバーモデル、システムサービスがこれにあたります。LiberNT はこのアーキテクチャの上に築かれた自由なオペレーティングシステムで、Windows 11 を比較の基準としています。
-
----
-
-## 目次
-
-- [LiberNT に含まれるもの](#libernt-に含まれるもの)
-- [対応プラットフォーム](#対応プラットフォーム)
-- [はじめに](#はじめに)
-  - [ステップ 1: ビルドをダウンロードする](#ステップ-1-ビルドをダウンロードする)
-  - [ステップ 2: 起動する](#ステップ-2-起動する)
-  - [ステップ 3: LiberNT をインストールする](#ステップ-3-libernt-をインストールする)
-- [LiberNT を自分でビルドする](#libernt-を自分でビルドする)
-- [ビルドホスト](#ビルドホスト)
-- [プロジェクトの構成](#プロジェクトの構成)
-- [貢献する](#貢献する)
-- [AI の利用](#ai-の利用)
-- [ライセンス](#ライセンス)
-- [このプロジェクトについて](#このプロジェクトについて)
-
----
-
-## LiberNT に含まれるもの
-
-LiberNT は最新のハードウェアとプラットフォームを NT アーキテクチャにもたらします。
+OS 8 は最新のハードウェアとプラットフォームを NT アーキテクチャにもたらします。
 
 | 機能 | あなたにとっての意味 |
 | --- | --- |
@@ -90,11 +32,11 @@ LiberNT は最新のハードウェアとプラットフォームを NT アー�
 | **ボードのサポート** | Raspberry Pi とその RP1 I/O コントローラーを含む実機ボード。 |
 | **Windows 11 のドライバーモデル** | Windows 11 (NT10) との互換性とドライバーモデルの取り組みを、Windows 11 そのものと照らし合わせて確認しています。 |
 | **Arm でのグラフィックスと x86 アプリ** | Mesa を使ったグラフィックスドライバーモデルと、FEX を使った WoW64 は、有効にできるビルドオプションです。 |
-| **LiberNT セットアップ** | Windows セットアップと同じようにドライブを一覧表示し、パーティションの作成、削除、フォーマット、縮小、拡張を行い、必要な EFI システムパーティションとともに LiberNT を NTFS にインストールします。 |
+| **OS 8 セットアップ** | Windows セットアップと同じようにドライブを一覧表示し、パーティションの作成、削除、フォーマット、縮小、拡張を行い、必要な EFI システムパーティションとともに OS 8 を NTFS にインストールします。 |
 | **自分だけのビルド** | `menuconfig` で、ターゲット、コンパイラー、ビルドの種類を選び、機能のオン・オフを切り替えられます。 |
 
 > [!TIP]
-> [Releases](https://github.com/LiberNT/LiberNT/releases) ページの各ビルドには、前回からの変更点が記載されています。
+> [Releases](https://github.com/Benno111-OS-Dev-Team/OS8-CONSUMER-EDITION/releases) ページの各ビルドには、前回からの変更点が記載されています。
 
 ---
 
@@ -115,32 +57,32 @@ LiberNT は最新のハードウェアとプラットフォームを NT アー�
 
 ### ステップ 1: ビルドをダウンロードする
 
-[Releases](https://github.com/LiberNT/LiberNT/releases) ページの各ビルドは、イメージとアーキテクチャごとに 1 つの ZIP ファイルで提供されます。
+[Releases](https://github.com/Benno111-OS-Dev-Team/OS8-CONSUMER-EDITION/releases) ページの各ビルドは、イメージとアーキテクチャごとに 1 つの ZIP ファイルで提供されます。
 
 | ファイル | 内容 |
 | --- | --- |
-| `LiberNT-…-<arch>-….iso` | `LiberNT.iso`。LiberNT を実行するか、LiberNT セットアップを起動する CD イメージ |
-| `LiberNT-img-…-<arch>-…zip` | `LiberNT.img`。LiberNT がインストール済みのディスク |
+| `OS 8-…-<arch>-….iso` | `OS8.iso`。OS 8 を実行するか、OS 8 セットアップを起動する CD イメージ |
+| `OS8-img-…-<arch>-…zip` | `OS8.img`。OS 8 がインストール済みのディスク |
 
 > [!NOTE]
 > これらは、GitHub Actions が `master` ブランチから作成した Clang の Debug ビルドです。
 
 ### ステップ 2: 起動する
 
-LiberNT を最も手早く試せるのは、プリインストール済みディスクです。
+OS 8 を最も手早く試せるのは、プリインストール済みディスクです。
 
-1. `LiberNT.img`（または `LiberNT.vhd`）を展開します
-2. **QEMU** などの仮想マシンで起動するか、VHD を **VirtualBox** または **Hyper-V** 第 1 世代の仮想マシンで使います。Hyper-V 第 2 世代は `LiberNT.vhdx` しか受け付けず、セキュアブートを無効にする必要があります
-3. または、`LiberNT.img` を USB ドライブや SD カードに書き込み、そこからマシンを起動します。UEFI と BIOS のどちらでも起動します
+1. `OS8.img`（または `OS8.vhd`）を展開します
+2. **QEMU** などの仮想マシンで起動するか、VHD を **VirtualBox** または **Hyper-V** 第 1 世代の仮想マシンで使います。Hyper-V 第 2 世代は `OS8.vhdx` しか受け付けず、セキュアブートを無効にする必要があります
+3. または、`OS8.img` を USB ドライブや SD カードに書き込み、そこからマシンを起動します。UEFI と BIOS のどちらでも起動します
 
 > [!CAUTION]
-> `LiberNT.img` を USB ドライブや SD カードに書き込むと、その中身はすべて消去されます。書き込み先のデバイスを必ず確認してください。
+> `OS8.img` を USB ドライブや SD カードに書き込むと、その中身はすべて消去されます。書き込み先のデバイスを必ず確認してください。
 
-### ステップ 3: LiberNT をインストールする
+### ステップ 3: OS 8 をインストールする
 
-仮想マシンまたは PC で `LiberNT.iso` を起動し、**LiberNT セットアップ**の指示に従います。
+仮想マシンまたは PC で `OS8.iso` を起動し、**OS 8 セットアップ**の指示に従います。
 
-プリインストール済みディスクにも LiberNT セットアップが入っています。実行中のシステムから別のディスクに LiberNT をインストールするには、`C:\<アーキテクチャ>\libernt.exe`（たとえば `C:\arm64\libernt.exe`）を実行します。
+プリインストール済みディスクにも OS 8 セットアップが入っています。実行中のシステムから別のディスクに OS 8 をインストールするには、`C:\<アーキテクチャ>\libernt.exe`（たとえば `C:\arm64\libernt.exe`）を実行します。
 
 > [!CAUTION]
 > セットアップはパーティションを削除・フォーマットできます。インストールの前に、インストール先ディスクの大切なデータをバックアップしてください。
@@ -149,13 +91,13 @@ LiberNT を最も手早く試せるのは、プリインストール済みディ
 
 ---
 
-## LiberNT を自分でビルドする
+## OS 8 を自分でビルドする
 
-LiberNT は、クロスビルド用ツールチェーンの RosBE でビルドします。以下の手順は Linux と macOS、そして WSL2 経由の Windows で使えます。
+OS 8 は、クロスビルド用ツールチェーンの RosBE でビルドします。以下の手順は Linux と macOS、そして WSL2 経由の Windows で使えます。
 
 ### 1. ツールチェーンをインストールする
 
-自分のマシン用の Git、CMake、Ninja、C/C++ コンパイラーが必要です。RosBE は LiberNT をビルドするコンパイラーを追加します。
+自分のマシン用の Git、CMake、Ninja、C/C++ コンパイラーが必要です。RosBE は OS 8 をビルドするコンパイラーを追加します。
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/LiberNT/libernt-build-toolchain/main/rosbe-unix-bootstrap.sh | sh
@@ -167,8 +109,8 @@ curl -fsSL https://raw.githubusercontent.com/LiberNT/libernt-build-toolchain/mai
 ### 2. ソースを取得する
 
 ```sh
-git clone https://github.com/LiberNT/LiberNT.git
-cd LiberNT
+git clone https://github.com/Benno111-OS-Dev-Team/OS8-CONSUMER-EDITION.git
+cd OS8-CONSUMER-EDITION
 ```
 
 > [!NOTE]
@@ -220,9 +162,9 @@ ninja liberntimg
 
 | コマンド | 作成されるもの | 用途 |
 | --- | --- | --- |
-| `ninja liberntiso` | `LiberNT.iso` | 仮想マシンまたは PC で、CD イメージから LiberNT をインストールする。 |
-| `ninja liberntimg` | `LiberNT.img` | LiberNT がインストール済みのディスクを起動する。QEMU などの仮想マシンで起動するか、USB ドライブや SD カードに書き込みます。UEFI と BIOS のどちらでも起動します。 |
-| `ninja liberntvhd` | `LiberNT.vhd`、`LiberNT.vhdx` | 同じプリインストール済みディスクを仮想マシンで使う。VHD は VirtualBox と Hyper-V 第 1 世代で、VHDX は VHD ディスクを受け付けない Hyper-V 第 2 世代で使います。 |
+| `ninja liberntiso` | `OS8.iso` | 仮想マシンまたは PC で、CD イメージから OS 8 をインストールする。 |
+| `ninja liberntimg` | `OS8.img` | OS 8 がインストール済みのディスクを起動する。QEMU などの仮想マシンで起動するか、USB ドライブや SD カードに書き込みます。UEFI と BIOS のどちらでも起動します。 |
+| `ninja liberntvhd` | `OS8.vhd`、`OS8.vhdx` | 同じプリインストール済みディスクを仮想マシンで使う。VHD は VirtualBox と Hyper-V 第 1 世代で、VHDX は VHD ディスクを受け付けない Hyper-V 第 2 世代で使います。 |
 
 各ターゲットは必要なものをすべて先にビルドし、ファイルは出力フォルダーに書き出されます。
 
@@ -243,7 +185,7 @@ ninja liberntimg
 ## プロジェクトの構成
 
 ```text
-LiberNT/
+OS 8/
 ├── base/            # アプリケーション、サービス、セットアップ、シェル
 ├── boot/            # FreeLoader、ブートデータ、ブートイメージ
 ├── bootloader/      # ブートマネージャー、Windows ローダー、UEFI と Open Firmware のサポート
@@ -265,9 +207,8 @@ LiberNT/
 
 ## 貢献する
 
-バグの報告や機能の提案は [Issues](https://github.com/LiberNT/LiberNT/issues) で、ガイドやメモは [Wiki](https://libernt.com/wiki/) で見つけられます。
+バグの報告や機能の提案は [Issues](https://github.com/Benno111-OS-Dev-Team/OS8-CONSUMER-EDITION/issues) で、ガイドやメモは [Wiki](https://github.com/Benno111-OS-Dev-Team/OS8-CONSUMER-EDITION/tree/master/docs) で見つけられます。
 
-[CONTRIBUTING.md](CONTRIBUTING.md) と [PULL_REQUEST_MANAGEMENT.md](PULL_REQUEST_MANAGEMENT.md) を参照してください。大きな変更を計画している場合は、先に [Issues](https://github.com/LiberNT/LiberNT/issues) または [Discord](https://discord.gg/ETvp4kxHDZ) で相談してください。
 
 > [!WARNING]
 > **法的注意事項:** Microsoft Windows のプロプライエタリなソースコード（流出した Windows NT 3.5、NT 4、2000 のソースコードや Windows Research Kernel を含みますが、これらに限りません）を見たことがある場合、著作権侵害のおそれがあるため、あなたの貢献は受け付けられません。
@@ -276,7 +217,7 @@ LiberNT/
 
 ## AI の利用
 
-はっきりさせておきます。AI は LiberNT の開発方法の一部です。コードのレビューや作成を手伝い、AI が書いたものはすべて人間がレビューします。メインブランチに何かが入る前に、人間がエンドツーエンドのテストを実行して検証します。私たちはこのプロジェクトを大切に思っているので、リグレッションを見逃すことはしません。
+はっきりさせておきます。AI は OS 8 の開発方法の一部です。コードのレビューや作成を手伝い、AI が書いたものはすべて人間がレビューします。メインブランチに何かが入る前に、人間がエンドツーエンドのテストを実行して検証します。私たちはこのプロジェクトを大切に思っているので、リグレッションを見逃すことはしません。
 
 AI は、ドキュメントを読む、定義を抽出する、バグを修正するといった作業も手伝います。個々のバグについて、Microsoft Learn の公式ドキュメントの記述と私たちの関数の実際の動作を比較し、動作がどこで食い違っているかを正確に把握できるようにします。
 
@@ -291,23 +232,3 @@ AI は、ドキュメントを読む、定義を抽出する、バグを修正�
 > 自分の貢献に AI を使っている方も歓迎します。どの部分で AI の助けを借り、どのようにテストしたかをプルリクエストで伝えてください。お願いしたいのは、その誠実さだけです。
 
 ---
-
-## ライセンス
-
-LiberNT は [GNU GPL 3.0](../../COPYING) でライセンスされています。ほかのプロジェクトから引き継いだコードは、ファイルのヘッダーに記載されたライセンスを維持しており、その多くは GPL 2.0 以降です。これらのファイルが参照する GPL 2.0、LGPL 2.1、BSD のライセンス文は [COPYING2](../../COPYING2)、[COPYING.LIB](../../COPYING.LIB)、[COPYING.ARM](../../COPYING.ARM) にあります。
-
-LiberNT で加えられた変更の著作権は Copyright © 2026 LiberNT コントリビューターに帰属します。引き継いだコードやサードパーティのコードは、作者の著作権表示を維持します。[CREDITS.md](../../CREDITS.md) を参照してください。
-
-LiberNT は独立したプロジェクトです。Microsoft との提携はなく、Microsoft による承認や後援も受けていません。Windows® は Microsoft Corporation の登録商標です。
-
----
-
-## このプロジェクトについて
-
-LiberNT は **LiberNT コントリビューター**によって開発されており、[Ahmed Arif](https://github.com/ahmedarif193) が立ち上げ、[Ahmed Arif](https://github.com/ahmedarif193)、[Ostap Brehin](https://github.com/osbre)、[Vivyy](https://github.com/enginelesscc) がメンテナンスしています。
-
-- [LiberNT オーガニゼーションを見る](https://github.com/LiberNT)
-- [ウェブサイト](https://libernt.com)
-- [最新のビルドをダウンロード](https://github.com/LiberNT/LiberNT/releases)
-- [Wiki](https://libernt.com/wiki/)
-- [Discord](https://discord.gg/ETvp4kxHDZ) または [Matrix](https://matrix.to/#/#libernt:matrix.org) でチャット

@@ -1,7 +1,7 @@
 /*
  * PROJECT:     LiberNT DirectX Diagnostic Tool
  * LICENSE:     GPL-3.0-or-later (https://spdx.org/licenses/GPL-3.0-or-later)
- * PURPOSE:     Rotating LiberNT mark drawn by the Direct3D tests
+ * PURPOSE:     Rotating OS 8 mark drawn by the Direct3D tests
  * COPYRIGHT:   Copyright 2026 Ahmed ARIF <arif.ing@outlook.com>
  */
 
@@ -11,14 +11,14 @@
 
 #include "d3dmark.h"
 
-#define MARK_POLYGONS 2
-#define MARK_CORNERS 6
-#define MARK_INNER_CORNER 2
+#define MARK_POLYGONS 4
+#define MARK_CORNERS 5
+#define MARK_INNER_CORNER 0
 #define MARK_WALLS (MARK_POLYGONS * MARK_CORNERS)
-#define MARK_CENTER_X 203.5f
-#define MARK_CENTER_Y 178.0f
-#define MARK_STROKE 88.0f
-#define MARK_SCALE (2.2f / 407.0f)
+#define MARK_CENTER_X 431.0f
+#define MARK_CENTER_Y 360.0f
+#define MARK_STROKE 105.0f
+#define MARK_SCALE (2.2f / 862.0f)
 #define MARK_CAMERA_DISTANCE 4.0f
 #define MARK_AMBIENT 0.55f
 #define MARK_DIFFUSE 0.45f
@@ -41,6 +41,7 @@ typedef struct
     MARK_POINT Start;
     MARK_POINT End;
     MARK_POINT Normal;
+    UINT Polygon;
 } MARK_WALL;
 
 typedef struct
@@ -56,15 +57,22 @@ typedef struct
     UINT Count;
 } MARK_FRAME;
 
-/* The two strokes of media/graphics/branding/libernt-mark.svg; the inner corner of each comes third */
 static const MARK_POINT MarkOutline[MARK_POLYGONS][MARK_CORNERS] =
 {
-    {{0.0f, 60.0f}, {88.0f, 60.0f}, {88.0f, 268.0f}, {299.0f, 268.0f}, {299.0f, 356.0f}, {0.0f, 356.0f}},
-    {{407.0f, 296.0f}, {319.0f, 296.0f}, {319.0f, 89.0f}, {108.0f, 89.0f}, {108.0f, 0.0f}, {407.0f, 0.0f}},
+    {{18.0f, 298.0f}, {365.0f, 14.0f}, {423.0f, 14.0f}, {423.0f, 351.0f}, {18.0f, 351.0f}},
+    {{439.0f, 14.0f}, {497.0f, 14.0f}, {844.0f, 298.0f}, {844.0f, 351.0f}, {439.0f, 351.0f}},
+    {{18.0f, 369.0f}, {423.0f, 369.0f}, {423.0f, 706.0f}, {365.0f, 706.0f}, {18.0f, 422.0f}},
+    {{439.0f, 369.0f}, {844.0f, 369.0f}, {844.0f, 422.0f}, {497.0f, 706.0f}, {439.0f, 706.0f}},
 };
 
 static const MARK_VECTOR MarkLight = {-0.2491f, 0.4983f, -0.8305f};
-static const BYTE MarkColor[3] = {0x01, 0x61, 0xB6};
+static const BYTE MarkColor[MARK_POLYGONS][3] =
+{
+    {0xff, 0xf2, 0x00},
+    {0xff, 0x00, 0x00},
+    {0x00, 0xf0, 0x18},
+    {0x0b, 0x3c, 0xe9},
+};
 
 static MARK_POINT MarkCorner(UINT Polygon, UINT Corner)
 {
@@ -86,7 +94,7 @@ static MARK_VECTOR MarkRotate(const MARK_FRAME *Frame, FLOAT x, FLOAT y, FLOAT z
     return Result;
 }
 
-static DWORD MarkShade(const MARK_FRAME *Frame, FLOAT x, FLOAT y, FLOAT z)
+static DWORD MarkShade(const MARK_FRAME *Frame, UINT Polygon, FLOAT x, FLOAT y, FLOAT z)
 {
     MARK_VECTOR Normal = MarkRotate(Frame, x, y, z);
     FLOAT Lit = Normal.x * MarkLight.x + Normal.y * MarkLight.y + Normal.z * MarkLight.z;
@@ -96,7 +104,7 @@ static DWORD MarkShade(const MARK_FRAME *Frame, FLOAT x, FLOAT y, FLOAT z)
 
     for (i = 0; i < 3; ++i)
     {
-        FLOAT Channel = MarkColor[i] * Intensity + 0.5f;
+        FLOAT Channel = MarkColor[Polygon][i] * Intensity + 0.5f;
 
         Color |= (DWORD)(Channel > 255.0f ? 255.0f : Channel) << (16 - 8 * i);
     }
@@ -174,6 +182,7 @@ static UINT MarkVisibleWalls(MARK_WALL *Walls, MARK_POINT Eye)
             Wall->Normal.x = (End.y - Start.y) * Outward;
             Wall->Normal.y = (Start.x - End.x) * Outward;
             Wall->Start = Start;
+            Wall->Polygon = Polygon;
             if (MarkSide(Wall, Eye) <= 0.0f)
                 continue;
             if (MarkCross(Eye, Start, End) > 0.0f)
@@ -229,7 +238,7 @@ static VOID MarkEmitWalls(MARK_FRAME *Frame, MARK_POINT Eye)
         }
         Drawn |= 1u << Next;
 
-        Color = MarkShade(Frame, Walls[Next].Normal.x, Walls[Next].Normal.y, 0.0f);
+        Color = MarkShade(Frame, Walls[Next].Polygon, Walls[Next].Normal.x, Walls[Next].Normal.y, 0.0f);
         MarkEmit(Frame, Walls[Next].Start, -HalfDepth, Color);
         MarkEmit(Frame, Walls[Next].End, -HalfDepth, Color);
         MarkEmit(Frame, Walls[Next].End, HalfDepth, Color);
@@ -241,11 +250,11 @@ static VOID MarkEmitWalls(MARK_FRAME *Frame, MARK_POINT Eye)
 
 static VOID MarkEmitFace(MARK_FRAME *Frame, FLOAT z)
 {
-    DWORD Color = MarkShade(Frame, 0.0f, 0.0f, z < 0.0f ? -1.0f : 1.0f);
     UINT Polygon, Corner;
 
     for (Polygon = 0; Polygon < MARK_POLYGONS; ++Polygon)
     {
+        DWORD Color = MarkShade(Frame, Polygon, 0.0f, 0.0f, z < 0.0f ? -1.0f : 1.0f);
         for (Corner = MARK_INNER_CORNER + 1; Corner < MARK_INNER_CORNER + MARK_CORNERS - 1; ++Corner)
         {
             MarkEmit(Frame, MarkCorner(Polygon, MARK_INNER_CORNER), z, Color);

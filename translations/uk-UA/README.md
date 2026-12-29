@@ -1,86 +1,28 @@
-> [English](../../README.md) | [中文](../zh-CN/README.md) | [Français](../fr-FR/README.md) | [Español](../es-ES/README.md) | [日本語](../ja-JP/README.md) | [العربية](../ar-MA/README.md) | **Українська**
-
 <p align="center">
-  <img src="../../media/graphics/branding/libernt-banner.png" width="480" alt="LiberNT">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../media/graphics/branding/os8-banner-dark.png">
+    <img src="../../media/graphics/branding/os8-banner-light.png" width="900" alt="OS 8 Consumer Edition">
+  </picture>
 </p>
 
-> [!IMPORTANT]
-> LiberNT активно розробляється. Збірки на сторінці [Releases](https://github.com/LiberNT/LiberNT/releases) є попередніми Debug-версіями для тестування: запускайте їх у віртуальній машині або на запасному обладнанні, а не на робочому комп'ютері.
+# OS 8 — Споживча редакція
 
-<div align="center">
+OS 8 перебуває на стадії альфа-тестування. Це незалежний проєкт на основі LiberNT і ReactOS.
 
-# [LiberNT](https://libernt.com)
-### Вільна операційна система NT
+## Документація та випуски
 
-**Створена з любові до архітектури NT. Сумісна з Windows® 11, для amd64, arm64 та riscv64.**
-
-[![Build](https://img.shields.io/github/actions/workflow/status/LiberNT/LiberNT/build.yml?branch=master&label=Build&style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/LiberNT/LiberNT/actions/workflows/build.yml)
-[![License: GPL 3.0](https://img.shields.io/badge/License-GPL_3.0-0161B6?style=for-the-badge&logo=gnu&logoColor=white)](#ліцензія)
-[![Discord](https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/ETvp4kxHDZ)
-[![Matrix](https://img.shields.io/badge/Matrix-%23libernt-000000?style=for-the-badge&logo=matrix&logoColor=white)](https://matrix.to/#/#libernt:matrix.org)
-
-<img src="https://img.shields.io/github/repo-size/LiberNT/LiberNT?style=flat-square&color=blue" alt="Repo Size">
-<img src="https://img.shields.io/github/stars/LiberNT/LiberNT?style=flat-square&color=yellow" alt="Stars">
-<img src="https://img.shields.io/github/forks/LiberNT/LiberNT?style=flat-square&color=lightgrey" alt="Forks">
-<img src="https://img.shields.io/github/last-commit/LiberNT/LiberNT/master?style=flat-square&color=green" alt="Last Commit">
-<img src="https://img.shields.io/github/issues/LiberNT/LiberNT?style=flat-square&color=orange" alt="Issues">
-
-<br>
-
-[![Download the latest build](https://img.shields.io/badge/Download-Latest_build-0161B6?style=for-the-badge&logo=github&logoColor=white)](https://github.com/LiberNT/LiberNT/releases)
-
-</div>
-
-## Спонсори
-
-<p align="center">
-  <a href="https://github.com/sponsors/ahmedarif193">
-    <img src="https://img.shields.io/badge/Sponsor-LiberNT-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="Підтримати LiberNT">
-  </a>
-</p>
+- [OS 8 README (English)](../../README.md)
+- [Installation](../../INSTALL.md)
+- [OS 8 Releases](https://github.com/Benno111-OS-Dev-Team/OS8-CONSUMER-EDITION/releases)
+- [OS 8 Issues](https://github.com/Benno111-OS-Dev-Team/OS8-CONSUMER-EDITION/issues)
+- [LiberNT — upstream documentation](https://github.com/LiberNT/LiberNT/blob/master/translations/uk-UA/README.md)
+- [GPL-3.0](../../COPYING) · [Credits](../../CREDITS.md)
 
 ---
 
-<p align="center">
-  <img width="1000" alt="Робочий стіл LiberNT на arm64" src="../../media/graphics/screenshots/libernt-desktop-arm64.png">
-</p>
+## Що входить до OS 8
 
-<p align="center"><sub>Робочий стіл LiberNT на arm64, зі збірки nt10.0-043-2555 у QEMU</sub></p>
-
----
-
-LiberNT — це вільна операційна система NT. Її назва говорить сама за себе: *liber* латиною означає **вільний**. Вона орієнтована на **сумісність із Windows® 11**, залишаючи простір для експериментальних та авторських можливостей.
-
-LiberNT містить масштабну роботу над компонентами простору ядра та драйверами, спрямовану на стабільність і підтримку сучасного обладнання, фокусуючись на 64-бітних платформах: **amd64, arm64 та riscv64**.
-
-Наша мета — система, яка залишається зручною для довготривалої підтримки: **стабільна, надійна та ефективна**, здатна працювати також на вбудованих пристроях і підтримувати всі можливості, які повинна мати сучасна операційна система.
-
-> [!NOTE]
-> Вперше чуєте про NT? **NT** — це архітектура, що лежить в основі кожної сучасної версії Windows: її ядро, модель драйверів та системні служби. LiberNT — це вільна операційна система, створена на основі цієї архітектури, а Windows 11 є еталоном, з яким вона співставляється.
-
----
-
-## Зміст
-
-- [Що входить до LiberNT](#що-входить-до-libernt)
-- [Підтримувані платформи](#підтримувані-платформи)
-- [Початок роботи](#початок-роботи)
-  - [Крок 1: Завантажте збірку](#крок-1-завантажте-збірку)
-  - [Крок 2: Завантажте систему](#крок-2-завантажте-систему)
-  - [Крок 3: Встановіть LiberNT](#крок-3-встановіть-libernt)
-- [Збирання LiberNT власноруч](#збирання-libernt-власноруч)
-- [Хост-системи для збирання](#хост-системи-для-збирання)
-- [Структура проєкту](#структура-проєкту)
-- [Участь у розробці](#участь-у-розробці)
-- [Використання ШІ](#використання-ші)
-- [Ліцензія](#ліцензія)
-- [Про проєкт](#про-проєкт)
-
----
-
-## Що входить до LiberNT
-
-LiberNT привносить підтримку сучасного обладнання та платформ до архітектури NT.
+OS 8 привносить підтримку сучасного обладнання та платформ до архітектури NT.
 
 | Можливість | Що це означає для вас |
 | --- | --- |
@@ -90,11 +32,11 @@ LiberNT привносить підтримку сучасного обладн�
 | **Підтримка плат** | Реальні плати, включно з Raspberry Pi та його контролером введення-виведення RP1. |
 | **Модель драйверів Windows 11** | Сумісність із Windows 11 (NT10) та реалізація моделі драйверів, перевірені щодо самої Windows 11. |
 | **Графіка та x86-застосунки на Arm** | Графічна модель драйверів із Mesa, а також WoW64 з FEX доступні як опції збирання, які можна ввімкнути. |
-| **LiberNT Setup** | Відображає диски так само, як і програма встановлення Windows, створює, видаляє, форматує, зменшує та розширює розділи, а також встановлює LiberNT на NTFS із необхідним системним розділом EFI. |
+| **OS 8 Setup** | Відображає диски так само, як і програма встановлення Windows, створює, видаляє, форматує, зменшує та розширює розділи, а також встановлює OS 8 на NTFS із необхідним системним розділом EFI. |
 | **Власна збірка** | `menuconfig` дозволяє вибирати цільову архітектуру, компілятор, тип збірки та вмикати чи вимикати потрібні можливості. |
 
 > [!TIP]
-> Кожна збірка на сторінці [Releases](https://github.com/LiberNT/LiberNT/releases) містить список змін, внесених із часу попереднього випуску.
+> Кожна збірка на сторінці [Releases](https://github.com/Benno111-OS-Dev-Team/OS8-CONSUMER-EDITION/releases) містить список змін, внесених із часу попереднього випуску.
 
 ---
 
@@ -115,32 +57,32 @@ LiberNT привносить підтримку сучасного обладн�
 
 ### Крок 1: Завантажте збірку
 
-Кожна збірка на сторінці [Releases](https://github.com/LiberNT/LiberNT/releases) постачається як один ZIP-файл для кожного образу та архітектури:
+Кожна збірка на сторінці [Releases](https://github.com/Benno111-OS-Dev-Team/OS8-CONSUMER-EDITION/releases) постачається як один ZIP-файл для кожного образу та архітектури:
 
 | Файл | Що це таке |
 | --- | --- |
-| `LiberNT-…-<arch>-….iso` | `LiberNT.iso`, образ CD, що запускає LiberNT або інсталятор LiberNT Setup |
-| `LiberNT-img-…-<arch>-…zip` | `LiberNT.img`, диск із уже встановленою LiberNT |
+| `OS 8-…-<arch>-….iso` | `OS8.iso`, образ CD, що запускає OS 8 або інсталятор OS 8 Setup |
+| `OS8-img-…-<arch>-…zip` | `OS8.img`, диск із уже встановленою OS 8 |
 
 > [!NOTE]
 > Це Debug-збірки, скомпільовані Clang автоматично через GitHub Actions із гілки `master`.
 
 ### Крок 2: Завантажте систему
 
-Найшвидший спосіб спробувати LiberNT — скористатися попередньо встановленим диском:
+Найшвидший спосіб спробувати OS 8 — скористатися попередньо встановленим диском:
 
-1. Розархівуйте `LiberNT.img` (або `LiberNT.vhd`)
-2. Запустіть його у віртуальній машині, як-от **QEMU**, або використовуйте VHD у **VirtualBox** чи у віртуальній машині **Hyper-V** Generation 1. Для Hyper-V Generation 2 використовуйте `LiberNT.vhdx` із вимкненим Secure Boot
-3. Або запишіть `LiberNT.img` на USB-накопичувач чи карту SD і завантажте з нього комп'ютер. Він завантажується через UEFI або BIOS
+1. Розархівуйте `OS8.img` (або `OS8.vhd`)
+2. Запустіть його у віртуальній машині, як-от **QEMU**, або використовуйте VHD у **VirtualBox** чи у віртуальній машині **Hyper-V** Generation 1. Для Hyper-V Generation 2 використовуйте `OS8.vhdx` із вимкненим Secure Boot
+3. Або запишіть `OS8.img` на USB-накопичувач чи карту SD і завантажте з нього комп'ютер. Він завантажується через UEFI або BIOS
 
 > [!CAUTION]
-> Запис `LiberNT.img` на USB-накопичувач або карту SD стирає всі дані на ній. Обов'язково ретельно перевірте цільовий пристрій перед записом.
+> Запис `OS8.img` на USB-накопичувач або карту SD стирає всі дані на ній. Обов'язково ретельно перевірте цільовий пристрій перед записом.
 
-### Крок 3: Встановіть LiberNT
+### Крок 3: Встановіть OS 8
 
-Завантажте `LiberNT.iso` у віртуальній машині або на комп'ютері та дотримуйтесь інструкцій **LiberNT Setup**.
+Завантажте `OS8.iso` у віртуальній машині або на комп'ютері та дотримуйтесь інструкцій **OS 8 Setup**.
 
-Попередньо встановлений диск також містить інсталятор LiberNT Setup. Запустіть `C:\<architecture>\libernt.exe`, наприклад `C:\arm64\libernt.exe`, щоб встановити LiberNT на інший диск із запущеної системи.
+Попередньо встановлений диск також містить інсталятор OS 8 Setup. Запустіть `C:\<architecture>\libernt.exe`, наприклад `C:\arm64\libernt.exe`, щоб встановити OS 8 на інший диск із запущеної системи.
 
 > [!CAUTION]
 > Програма встановлення може видаляти та форматувати розділи. Створіть резервну копію всіх важливих даних на цільовому диску перед початком встановлення.
@@ -149,13 +91,13 @@ LiberNT привносить підтримку сучасного обладн�
 
 ---
 
-## Збирання LiberNT власноруч
+## Збирання OS 8 власноруч
 
-LiberNT збирається за допомогою крос-інструментарію RosBE. Наведені нижче кроки працюють на Linux та macOS, а також у Windows через WSL2.
+OS 8 збирається за допомогою крос-інструментарію RosBE. Наведені нижче кроки працюють на Linux та macOS, а також у Windows через WSL2.
 
 ### 1. Встановіть інструментарій
 
-Вам знадобляться Git, CMake, Ninja та компілятор C/C++ для вашої поточної системи. RosBE додає компілятори, які збирають LiberNT.
+Вам знадобляться Git, CMake, Ninja та компілятор C/C++ для вашої поточної системи. RosBE додає компілятори, які збирають OS 8.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/LiberNT/libernt-build-toolchain/main/rosbe-unix-bootstrap.sh | sh
@@ -167,8 +109,8 @@ curl -fsSL https://raw.githubusercontent.com/LiberNT/libernt-build-toolchain/mai
 ### 2. Отримайте вихідний код
 
 ```sh
-git clone https://github.com/LiberNT/LiberNT.git
-cd LiberNT
+git clone https://github.com/Benno111-OS-Dev-Team/OS8-CONSUMER-EDITION.git
+cd OS8-CONSUMER-EDITION
 ```
 
 > [!NOTE]
@@ -220,9 +162,9 @@ ninja liberntimg
 
 | Команда | Створює | Призначення |
 | --- | --- | --- |
-| `ninja liberntiso` | `LiberNT.iso` | Встановлення LiberNT з образу CD у віртуальній машині або на комп'ютері. |
-| `ninja liberntimg` | `LiberNT.img` | Завантаження диска з уже встановленою LiberNT. Запустіть його у віртуальній машині (наприклад, QEMU) або запишіть на USB-накопичувач чи карту SD. Завантажується через UEFI або BIOS. |
-| `ninja liberntvhd` | `LiberNT.vhd`, `LiberNT.vhdx` | Використання того самого диска у віртуальних машинах: VHD у VirtualBox та Hyper-V Generation 1, VHDX у Hyper-V Generation 2, який не підтримує диски VHD. |
+| `ninja liberntiso` | `OS8.iso` | Встановлення OS 8 з образу CD у віртуальній машині або на комп'ютері. |
+| `ninja liberntimg` | `OS8.img` | Завантаження диска з уже встановленою OS 8. Запустіть його у віртуальній машині (наприклад, QEMU) або запишіть на USB-накопичувач чи карту SD. Завантажується через UEFI або BIOS. |
+| `ninja liberntvhd` | `OS8.vhd`, `OS8.vhdx` | Використання того самого диска у віртуальних машинах: VHD у VirtualBox та Hyper-V Generation 1, VHDX у Hyper-V Generation 2, який не підтримує диски VHD. |
 
 Кожна ціль спочатку збирає все необхідне, і файли записуються у вихідну папку.
 
@@ -243,7 +185,7 @@ ninja liberntimg
 ## Структура проєкту
 
 ```text
-LiberNT/
+OS 8/
 ├── base/            # Програми, служби, встановлення та оболонка
 ├── boot/            # FreeLoader, завантажувальні дані та образи
 ├── bootloader/      # Менеджер завантаження, завантажувач Windows, підтримка UEFI та Open Firmware
@@ -265,9 +207,8 @@ LiberNT/
 
 ## Участь у розробці
 
-Повідомляйте про помилки та пропонуйте нові можливості в [Issues](https://github.com/LiberNT/LiberNT/issues); посібники та нотатки можна знайти у [Wiki](https://libernt.com/wiki/).
+Повідомляйте про помилки та пропонуйте нові можливості в [Issues](https://github.com/Benno111-OS-Dev-Team/OS8-CONSUMER-EDITION/issues); посібники та нотатки можна знайти у [Wiki](https://github.com/Benno111-OS-Dev-Team/OS8-CONSUMER-EDITION/tree/master/docs).
 
-Див. [CONTRIBUTING.md](CONTRIBUTING.md) та [PULL_REQUEST_MANAGEMENT.md](PULL_REQUEST_MANAGEMENT.md). Якщо ви плануєте значні зміни, спершу запитайте про це в [Issues](https://github.com/LiberNT/LiberNT/issues) або в [Discord](https://discord.gg/ETvp4kxHDZ).
 
 > [!WARNING]
 > **Юридичне застереження:** Якщо ви бачили пропрієтарний вихідний код Microsoft Windows (включно з, але не обмежуючись витоками вихідного коду Windows NT 3.5, NT 4, 2000 та Windows Research Kernel), ваш внесок не буде прийнято через потенційне порушення авторських прав.
@@ -276,7 +217,7 @@ LiberNT/
 
 ## Використання ШІ
 
-Ми хочемо пояснити прямо: ШІ є частиною того, як розробляється LiberNT. Він допомагає нам рецензувати та писати код, і все написане ним згодом перевіряється людиною. Перш ніж щось потрапить до гілки main, людина запускає та перевіряє наскрізні тести. Цей проєкт для нас надто важливий, щоб пропустити регресію.
+Ми хочемо пояснити прямо: ШІ є частиною того, як розробляється OS 8. Він допомагає нам рецензувати та писати код, і все написане ним згодом перевіряється людиною. Перш ніж щось потрапить до гілки main, людина запускає та перевіряє наскрізні тести. Цей проєкт для нас надто важливий, щоб пропустити регресію.
 
 Він також допомагає нам читати документацію, вилучати визначення та виправляти помилки. Для кожної помилки він порівнює написане в офіційній документації Microsoft Learn із тим, що насправді робить наша функція, щоб ми бачили, де саме різниться поведінка.
 
@@ -291,23 +232,3 @@ LiberNT/
 > Якщо ви використовуєте ШІ у власних внесках, ми вам також раді. Просто вкажіть у пул-реквесті, з якими частинами він допоміг і як ви їх протестували. Ця чесність — усе, про що ми просимо.
 
 ---
-
-## Ліцензія
-
-LiberNT поширюється за ліцензією [GNU GPL 3.0](../../COPYING). Код, успадкований від інших проєктів, зберігає ліцензію, зазначену в заголовках його файлів — переважно GPL 2.0 або новішу. Тексти GPL 2.0, LGPL 2.1 та BSD, на які посилаються ці файли, наведено в [COPYING2](../../COPYING2), [COPYING.LIB](../../COPYING.LIB) та [COPYING.ARM](../../COPYING.ARM).
-
-Зміни, внесені до LiberNT, захищені авторським правом © 2026 Автори LiberNT. Успадкований і сторонній код зберігає повідомлення про авторські права його авторів. Див. [CREDITS.md](../../CREDITS.md).
-
-LiberNT — це незалежний проєкт. Він не пов'язаний із корпорацією Microsoft, не схвалений і не фінансується нею. Windows® є зареєстрованою торговою маркою корпорації Microsoft.
-
----
-
-## Про проєкт
-
-LiberNT створюється **авторами LiberNT**. Проєкт започаткував [Ahmed Arif](https://github.com/ahmedarif193), а підтримують його [Ahmed Arif](https://github.com/ahmedarif193), [Ostap Brehin](https://github.com/osbre) та [Vivyy](https://github.com/enginelesscc).
-
-- [Організація LiberNT на GitHub](https://github.com/LiberNT)
-- [Вебсайт](https://libernt.com)
-- [Завантажити останню збірку](https://github.com/LiberNT/LiberNT/releases)
-- [Wiki](https://libernt.com/wiki/)
-- Спілкування в [Discord](https://discord.gg/ETvp4kxHDZ) або [Matrix](https://matrix.to/#/#libernt:matrix.org)

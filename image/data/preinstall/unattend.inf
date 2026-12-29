@@ -10,8 +10,8 @@ DestinationDiskNumber = 0
 DestinationPartitionNumber = 1
 InstallationDirectory=Windows
 
-FullName="LiberNT User"
-ComputerName="LIBERNT"
+FullName="OS 8 User"
+ComputerName="OS 8"
 
 ; TimeZone is set GMT as default
 TimeZoneIndex=85

@@ -165,8 +165,8 @@ HKR, , TypesSupported, %REG_DWORD%, 7
 ; Strings
 ;
 [Strings]
-ROS                     = "LiberNT"
-DiskName                = "LiberNT SD Bus Driver Installation Disk"
+ROS                     = "OS 8"
+DiskName                = "OS 8 SD Bus Driver Installation Disk"
 SDHostClassName         = "SD Host Controllers"
 GenManufacturer         = "(Standard SD Host Controllers)"
 ServiceDesc             = "SD Bus Driver"

@@ -28,7 +28,7 @@
 #define HOST_ESP_MARGIN         (256ULL * 1024ULL)
 #define HOST_RESTART_STEPS      300
 #define HOST_RESTART_TIMER      1
-#define HOST_PARTITION_LABEL    L"LiberNT"
+#define HOST_PARTITION_LABEL    L"OS 8"
 #define HOST_STORAGE_VOLUME_ERRORS 42008
 #define PM_HOST_STEP            (WM_APP + 0x300)
 #define PM_HOST_PROGRESS        (WM_APP + 0x301)
@@ -260,7 +260,7 @@ GetSourceSystemFile(
         if (*Char == L'\\')
             *Char = L'-';
     }
-    return SUCCEEDED(StringCchCatW(Path, MAX_PATH, L"LiberNT-")) &&
+    return SUCCEEDED(StringCchCatW(Path, MAX_PATH, L"OS8-")) &&
            SUCCEEDED(StringCchCatW(Path, MAX_PATH, Name)) &&
            HostExtractImageFile(Host.SourceRoot, ImagePath, Path) == ERROR_SUCCESS;
 }
@@ -309,7 +309,7 @@ CheckSource(
     {
         if (Path[0])
             ReleaseSourceSystemFile(Path);
-        HostLog(L"Setup was not started from a LiberNT image (%s)", Host.SourceRoot);
+        HostLog(L"Setup was not started from an OS 8 image (%s)", Host.SourceRoot);
         HostProblem(NULL, IDS_HOST_NOTMEDIA);
         return FALSE;
     }
@@ -1507,7 +1507,7 @@ RunAutomatic(
     {
         if (Host.LiberNTCount == 0)
         {
-            HostLog(L"No LiberNT installation to upgrade");
+            HostLog(L"No OS 8 installation to upgrade");
             return ERROR_NOT_FOUND;
         }
         Host.Selected = 0;

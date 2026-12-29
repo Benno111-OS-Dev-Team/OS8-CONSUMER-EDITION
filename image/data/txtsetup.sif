@@ -535,7 +535,7 @@ system32\diagdata.exe
 DiagnosticData,dir
 
 [Strings]
-cdname      = "LiberNT Installation Media"
-productname = "LiberNT"
+cdname      = "OS 8 Installation Media"
+productname = "OS 8"
 
 ; EOF

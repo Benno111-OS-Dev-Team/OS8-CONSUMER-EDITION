@@ -16,9 +16,6 @@
 #define FRAME_STEP_MS 80
 #define FRAME_LAST_MS 12000
 #define MARK_BLUE 0xff0161b6
-#define MARK_WIDTH 407.0
-#define MARK_HEIGHT 356.0
-#define MARK_STROKE 88.0
 
 static DWORD Painted[VIEW_HEIGHT][VIEW_WIDTH];
 static FLOAT PaintedRhw[VIEW_HEIGHT][VIEW_WIDTH];
@@ -123,52 +120,23 @@ static VOID TestDrawOrder(VOID)
 
 static VOID TestFacingTheViewer(VOID)
 {
-    LONG Left = VIEW_WIDTH, Right = -1, Top = VIEW_HEIGHT, Bottom = -1, Row, x, y;
-    LONG Runs[4][2];
-    UINT RunCount = 0;
-    double Width, Height;
+    static const DWORD Expected[] = {0xfffff200, 0xffff0000, 0xff00f018, 0xff0b3ce9};
+    UINT Count[ARRAYSIZE(Expected)] = {0};
+    UINT i, x, y;
 
     if (!Render(0))
         return;
+
     for (y = 0; y < VIEW_HEIGHT; ++y)
-    {
         for (x = 0; x < VIEW_WIDTH; ++x)
-        {
-            if (Painted[y][x] != MARK_BLUE)
-                continue;
-            Left = min(Left, x);
-            Right = max(Right, x);
-            Top = min(Top, y);
-            Bottom = max(Bottom, y);
-        }
-    }
-    ok(Right >= Left && Bottom >= Top, "No face in the mark's colour\n");
-    if (Right < Left || Bottom < Top)
-        return;
+            for (i = 0; i < ARRAYSIZE(Expected); ++i)
+                if (Painted[y][x] == Expected[i])
+                    Count[i]++;
 
-    Width = Right - Left + 1;
-    Height = Bottom - Top + 1;
-    ok(fabs(Height / Width - MARK_HEIGHT / MARK_WIDTH) < 0.02, "Mark is %.0f x %.0f pixels\n", Width, Height);
-    ok(Painted[VIEW_HEIGHT / 2][VIEW_WIDTH / 2] == 0, "The middle of the mark is drawn: 0x%08lx\n", Painted[VIEW_HEIGHT / 2][VIEW_WIDTH / 2]);
-
-    Row = (Top + Bottom) / 2;
-    for (x = Left; x <= Right && RunCount < ARRAYSIZE(Runs); ++x)
-    {
-        if (Painted[Row][x] != MARK_BLUE || (x > Left && Painted[Row][x - 1] == MARK_BLUE))
-            continue;
-        Runs[RunCount][0] = x;
-        while (x <= Right && Painted[Row][x] == MARK_BLUE)
-            ++x;
-        Runs[RunCount++][1] = x - 1;
-    }
-    ok(RunCount == 2, "%u strokes cross the middle row\n", RunCount);
-    if (RunCount != 2)
-        return;
-    ok(fabs((Runs[0][1] - Runs[0][0] + 1) - Width * MARK_STROKE / MARK_WIDTH) <= 1.5,
-       "Left stroke is %ld pixels of %.0f\n", Runs[0][1] - Runs[0][0] + 1, Width);
-    ok(fabs((Runs[1][1] - Runs[1][0] + 1) - Width * MARK_STROKE / MARK_WIDTH) <= 1.5,
-       "Right stroke is %ld pixels of %.0f\n", Runs[1][1] - Runs[1][0] + 1, Width);
-    ok(Runs[0][0] == Left && Runs[1][1] == Right, "Strokes span %ld-%ld, mark %ld-%ld\n", Runs[0][0], Runs[1][1], Left, Right);
+    for (i = 0; i < ARRAYSIZE(Expected); ++i)
+        ok(Count[i] > 0, "OS 8 logo quadrant %u missing\n", i);
+    ok(Painted[VIEW_HEIGHT / 2][VIEW_WIDTH / 2] == 0,
+       "The middle of the mark is drawn: 0x%08lx\n", Painted[VIEW_HEIGHT / 2][VIEW_WIDTH / 2]);
 }
 
 static VOID TestClipSpace(VOID)

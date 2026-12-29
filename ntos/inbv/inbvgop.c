@@ -62,8 +62,8 @@ typedef struct _INBV_LOGO_RECT
 
 static const INBV_LOGO_RECT InbvLogoShape[2][2] =
 {
-    { {   0,  60,  88, 356 }, {  88, 268, 299, 356 } },
-    { { 319,   0, 407, 296 }, { 108,   0, 319,  89 } },
+    { {   0,  42,  42, 160 }, {  42, 118, 407, 160 } },
+    { { 365,   0, 407, 118 }, {   0,   0, 365,  42 } },
 };
 
 typedef struct _INBV_LOGO_STATE
@@ -1363,7 +1363,7 @@ InbvGopHandleBootBitmap(VOID)
 
     if (!WordmarkDrawn)
     {
-        static const CHAR LoadingMsg[] = "LiberNT";
+        static const CHAR LoadingMsg[] = "OS 8";
         ULONG CharW;
         ULONG msgPx;
         ULONG x;

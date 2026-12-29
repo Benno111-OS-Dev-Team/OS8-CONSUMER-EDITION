@@ -25,7 +25,7 @@ _Say what you booted or ran, and on which architecture._
 - [ ] Builds on amd64, i386 and arm64
 - [ ] Boot or test run:
 
-| Test | Windows 11 | LiberNT before | LiberNT after |
+| Test | Windows 11 | OS 8 before | OS 8 after |
 |---|---|---|---|
 | | checks / failures | checks / failures | checks / failures |
 
@@ -33,7 +33,7 @@ _Run the same test binary in every column; "before" must show the bug. Write eac
 
 ## LiberNT CI
 
-_Tick "Run the LiberNT CI tests" to have the LiberNT CI test the images GitHub Actions builds for this pull request, before its next scheduled build. Tick the architectures to test; with none ticked, it tests the architectures of its scheduled builds. Name categories such as `core:exceptions, kernel` to test only those. The results, compared with master, are published at https://libernt.com/tests/._
+_Record the OS 8 build and test results for this change._
 
 - [ ] Run the LiberNT CI tests
 - [ ] amd64

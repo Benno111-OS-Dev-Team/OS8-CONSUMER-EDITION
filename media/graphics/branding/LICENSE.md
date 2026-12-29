@@ -1,7 +1,5 @@
-# LiberNT brand assets
+# Artwork provenance
 
-The files in this directory are the LiberNT logo, mark and banner. They are **not** licensed under the GNU GPL that covers the LiberNT source code.
+The OS 8 logo is the existing OS project logo, sourced unchanged from [OS-MASTER](https://github.com/Benno111-OS-Dev-Team/OS-MASTER/blob/main/logo.png). The OS 8 banners and derived resources are downstream branding.
 
-Copyright © Ahmed ARIF. All rights reserved.
-
-They may be used only as the [brand policy](../../../TRADEMARK.md) allows: unchanged, to refer to this project or to redistribute an official build. Redrawing, recolouring, overlaying or otherwise adapting them, and shipping them in a modified build, needs written permission.
+The original LiberNT logo, mark and banner were copyright © Ahmed ARIF, all rights reserved. The upstream artwork is not covered by the code's GPL license. See [the upstream trademark policy](../../../TRADEMARK.md).

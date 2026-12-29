@@ -1,19 +1,3 @@
-The three `reactos-start-*.svg` files are the supplied Start button artwork:
-`color` for normal, `hover` for hot, and `pressed` while clicked or the menu is open.
+# OS 8 Start button artwork
 
-`render.js` produces the transparent PNG resources consumed by Explorer's WIC
-renderer. All states use the same `-4 -4 40 40` canvas, including the normal SVG,
-so the logo keeps its position and scale while leaving room for the glow.
-Explorer retains its existing 36-pixel image size, DPI scaling, and button margins.
-Disabled and keyboard-focused buttons reuse the normal artwork.
-
-The PNGs were generated with `@resvg/resvg-js` 2.6.2. To regenerate them from the
-repository root using a temporary dependency directory:
-
-```sh
-orb_tools_dir=$(mktemp -d)
-npm install --prefix "$orb_tools_dir" --no-audit --no-fund @resvg/resvg-js@2.6.2
-NODE_PATH="$orb_tools_dir/node_modules" node media/graphics/start-button/render.js
-```
-
-Normal ReactOS builds use the checked-in PNGs and do not require Node.js or resvg.
+The default, hover, and pressed PNGs use the original OS logo on a common 640×640 canvas to preserve its position and proportions. The SVG containers embed these same PNGs. Run `scripts/render-os8-branding.sh` from the repository root to regenerate them. The legacy SVG filenames are retained for the existing resource pipeline.

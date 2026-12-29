@@ -165,7 +165,7 @@ TrapDisplayDumpContext(
     if (!TrapDisplayBegin())
         return;
 
-    TrapDisplayPuts(" LiberNT Boot Loader ARM64 ", TRAP_DISPLAY_HEADER_ATTR);
+    TrapDisplayPuts(" OS 8 Boot Loader ARM64 ", TRAP_DISPLAY_HEADER_ATTR);
     TrapDisplayPuts(Title, TRAP_DISPLAY_HEADER_ATTR);
     TrapDisplayPutChar('\n', TRAP_DISPLAY_ATTR);
 

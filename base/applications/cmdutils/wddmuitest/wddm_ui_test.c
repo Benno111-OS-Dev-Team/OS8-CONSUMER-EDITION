@@ -701,7 +701,7 @@ CreateHoverMenu(
         L"System Configuration",
         L"Hardware Diagnostics",
         L"Network Connections",
-        L"Shut Down LiberNT"
+        L"Shut Down OS 8"
     };
     HMENU Menu = CreatePopupMenu();
     UINT i;

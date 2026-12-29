@@ -30,7 +30,7 @@ HELP [Befehl]\n\n\
     IDS_ERASE "Löscht eine oder mehrere Dateien."
     IDS_EXIT "Beendet das Programm CMD.EXE (Befehlsinterpreter)."
     IDS_FOR "Führt einen angegebenen Befehl für jede Datei in einem Dateiensatz aus."
-    IDS_GOTO "Setzt den LiberNT-Befehlsinterpreter auf eine markierte Zeile in einem Batchprogramm."
+    IDS_GOTO "Setzt den OS 8-Befehlsinterpreter auf eine markierte Zeile in einem Batchprogramm."
     IDS_HELP "Zeigt die Hilfe für Kommandozeilenbefehle an."
     IDS_IF "Verarbeitet Ausdrücke in einer Batchdatei abhängig von Bedingungen."
     IDS_LABEL "Erstellt, ändert oder löscht die Bezeichnung eines Volumes."
@@ -55,7 +55,7 @@ HELP [Befehl]\n\n\
     IDS_TIME "Zeigt die Systemzeit an bzw. legt sie fest."
     IDS_TITLE "Legt den Fenstertitel für das Eingabeaufforderungsfenster fest."
     IDS_TYPE "Zeigt den Inhalt einer Textdatei an."
-    IDS_VER "Zeigt die LiberNT-Version an."
+    IDS_VER "Zeigt die OS 8-Version an."
     IDS_VERIFY "Legt fest, ob das ordnungsgemäße Schreiben von Dateien auf den Datenträger überprüft werden soll."
     IDS_VOL "Zeigt die Datenträgervolumebezeichnung und die Seriennummer an."
 END

@@ -1598,13 +1598,13 @@ wWinMain(
 
     if ((SetupData.bUpgradeOnly || SetupData.USetupData.Upgrade) && FindUpgradeTargets(&SetupData) == 0)
     {
-        DPRINT1("No LiberNT installation to upgrade\n");
+        DPRINT1("No OS 8 installation to upgrade\n");
         FinishSetup(&SetupData.USetupData);
         return ERROR_NOT_FOUND;
     }
     if (SetupData.bUnattend && SetupData.USetupData.Upgrade && !SelectUnattendedUpgrade(&SetupData))
     {
-        DPRINT1("The LiberNT installation cannot be upgraded unattended\n");
+        DPRINT1("The OS 8 installation cannot be upgraded unattended\n");
         FinishSetup(&SetupData.USetupData);
         return ERROR_NOT_READY;
     }

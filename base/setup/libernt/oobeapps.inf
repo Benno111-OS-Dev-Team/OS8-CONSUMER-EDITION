@@ -86,7 +86,7 @@ Detect = "%10%\Microsoft.NET\Framework64\v4.0.30319\clr.dll", "%10%\Microsoft.NE
 [FFmpeg.amd64]
 Name = "FFmpeg codecs for H.264 and AAC (x64)"
 Url = "https://github.com/LiberNT/LiberNT/releases/download/ffmpeg-n8.1.3-1/libernt-ffmpeg-n8.1.3-1-amd64.msi"
-File = "libernt-ffmpeg-n8.1.3-1-amd64.msi"
+File = "OS 8-ffmpeg-n8.1.3-1-amd64.msi"
 Type = "msi"
 Space = 15
 Sha256 = "c84ece4b981a502ee962672a0efa88f5f644ae74a5c92214d095ef84ab559f96"
@@ -95,7 +95,7 @@ Detect = "%11%\avcodec-62.dll"
 [FFmpeg.arm64]
 Name = "FFmpeg codecs for H.264 and AAC (ARM64)"
 Url = "https://github.com/LiberNT/LiberNT/releases/download/ffmpeg-n8.1.3-1/libernt-ffmpeg-n8.1.3-1-arm64.msi"
-File = "libernt-ffmpeg-n8.1.3-1-arm64.msi"
+File = "OS 8-ffmpeg-n8.1.3-1-arm64.msi"
 Type = "msi"
 Space = 10
 Sha256 = "bd5e871ca61186a13684e4e0970720b7fd928f6e5236cbc11d6a9f2fca0bf7aa"
@@ -104,7 +104,7 @@ Detect = "%11%\avcodec-62.dll"
 [ICU.amd64]
 Name = "ICU Unicode support for .NET and Qt programs (x64)"
 Url = "https://github.com/LiberNT/LiberNT/releases/download/icu-72.1-1/libernt-icu-72.1-1-amd64.msi"
-File = "libernt-icu-72.1-1-amd64.msi"
+File = "OS 8-icu-72.1-1-amd64.msi"
 Type = "msi"
 Space = 100
 Sha256 = "7f99053d78c36513efac3df8bc67912e26b0f73bdc74f226cd84a37c6417c2d0"
@@ -114,7 +114,7 @@ DetectFileVersion = "%11%\icu.dll", 72
 [ICU.arm64]
 Name = "ICU Unicode support for .NET and Qt programs (ARM64)"
 Url = "https://github.com/LiberNT/LiberNT/releases/download/icu-72.1-1/libernt-icu-72.1-1-arm64.msi"
-File = "libernt-icu-72.1-1-arm64.msi"
+File = "OS 8-icu-72.1-1-arm64.msi"
 Type = "msi"
 Space = 100
 Sha256 = "4d4a8f40b28a75d89f04c15ab3dc1cc7f773f25881bf50e0d3871917e8f1d71e"
@@ -124,7 +124,7 @@ DetectFileVersion = "%11%\icu.dll", 72
 [ICU.x86]
 Name = "ICU Unicode support for .NET and Qt programs (x86)"
 Url = "https://github.com/LiberNT/LiberNT/releases/download/icu-72.1-1/libernt-icu-72.1-1-i386.msi"
-File = "libernt-icu-72.1-1-i386.msi"
+File = "OS 8-icu-72.1-1-i386.msi"
 Type = "msi"
 Space = 100
 Sha256 = "2f82a946f0d3c7a9650334202be9469eb8d66b13c08e5242a39af7858af6a31a"

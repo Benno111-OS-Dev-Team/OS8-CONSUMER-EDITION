@@ -163,9 +163,9 @@
 // Company and Trademarks
 //
 #define VER_COMPANYNAME_STR                 \
-    "LiberNT Project"
+    "OS 8 Project"
 #define VER_PRODUCTNAME_STR                 \
-    "LiberNT Operating System"
+    "OS 8 Operating System"
 #define VER_LEGALTRADEMARKS_STR             \
     "ReactOS is a registered trademark of ReactOS Deutschland e.V."
 
