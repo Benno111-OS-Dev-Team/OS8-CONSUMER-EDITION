@@ -22,3 +22,8 @@ target_compile_options(fatten_fstype PRIVATE -Wall -Werror -g -O1)
 add_test(NAME fatten.fstype
          COMMAND fatten_fstype $<TARGET_FILE:fatten_tool> ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(fatten.fstype PROPERTIES TIMEOUT 20)
+
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(NAME fatten.mac_resources
+         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/t_mac_resources.py $<TARGET_FILE:fatten_tool>)
+set_tests_properties(fatten.mac_resources PROPERTIES TIMEOUT 20)

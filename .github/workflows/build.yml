@@ -186,6 +186,7 @@ jobs:
         TARGETS=liberntimg
         [ "$LIVE_CD" = "true" ] && [ "$BUILD_TYPE" != "debug" ] && TARGETS=liberntiso
         [ "${{matrix.arch}}" = "i386" ] && [ "$BUILD_TYPE" != "debug" ] && TARGETS="$TARGETS liberntimg"
+        [ "${{matrix.arch}}" = "amd64" ] && [ "$BUILD_TYPE" = "debug" ] && TARGETS="$TARGETS os8macimg"
         echo "IMAGE_TARGETS=$TARGETS" >> "$GITHUB_ENV"
         ninja -C ${{steps.configure.outputs.outdir}} $TARGETS -k0
 
@@ -302,6 +303,14 @@ jobs:
       with:
         name: OS8-img-${{steps.images.outputs.tag}}
         path: ${{steps.configure.outputs.outdir}}/OS8.img
+
+    - name: Upload Intel Mac GPT disk image
+      if: ${{ matrix.arch == 'amd64' && env.BUILD_TYPE == 'debug' && env.CCACHE_SEED != 'true' }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: OS8-Mac-img-${{steps.images.outputs.tag}}
+        path: ${{steps.configure.outputs.outdir}}/bootloader/image/OS8.img
+        if-no-files-found: error
 
     - name: Check build dependencies
       run: python3 sdk/tools/depcheck.py ${{steps.configure.outputs.outdir}} --mode depfiles --nested --fail-on-gaps

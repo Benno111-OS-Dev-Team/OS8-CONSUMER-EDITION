@@ -152,6 +152,45 @@ InstallEfiNetworkDrivers(
     return Status;
 }
 
+static
+VOID
+InstallMacBootResources(
+    _In_ PCUNICODE_STRING SystemRootPath,
+    _In_ PCUNICODE_STRING SourceRootPath,
+    _In_ PCWSTR BootDirectory)
+{
+    static const PCWSTR ResourceNames[] =
+    {
+        L"VolumeIcon.icns",
+        L"disk_label",
+        L"disk_label_2x",
+        L"disk_label.contentDetails"
+    };
+    WCHAR SourcePath[MAX_PATH], DestinationPath[MAX_PATH], FileName[MAX_PATH];
+    ULONG Index;
+    NTSTATUS Status;
+
+    for (Index = 0; Index < ARRAYSIZE(ResourceNames); ++Index)
+    {
+        CombinePaths(SourcePath, ARRAYSIZE(SourcePath), 3,
+                     SourceRootPath->Buffer, L"Windows\\Boot\\EFI\\mac", ResourceNames[Index]);
+        if (!DoesFileExist(NULL, SourcePath))
+            continue;
+
+        FileName[0] = L'.';
+        wcscpy(FileName + 1, ResourceNames[Index]);
+        CombinePaths(DestinationPath, ARRAYSIZE(DestinationPath), 2,
+                     Index == 0 ? SystemRootPath->Buffer : BootDirectory, FileName);
+        if (Index == 0 && DoesFileExist(NULL, DestinationPath))
+            continue;
+
+        Status = SetupCopyFile(SourcePath, DestinationPath, FALSE);
+        if (!NT_SUCCESS(Status))
+            DPRINT1("Cannot install optional Mac boot resource %S (Status %lx)\n",
+                    DestinationPath, Status);
+    }
+}
+
 NTSTATUS
 NTAPI
 InstallEfiLoaderFiles(
@@ -204,5 +243,6 @@ InstallEfiLoaderFiles(
     if (!NT_SUCCESS(Status))
         return Status;
 
+    InstallMacBootResources(SystemRootPath, SourceRootPath, DstDir);
     return InstallEfiNetworkDrivers(SourceRootPath, DstDir);
 }

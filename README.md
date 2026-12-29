@@ -118,6 +118,8 @@ The quickest way to try OS 8 is the preinstalled disk:
 
 [QEMU/KVM virtual display setup](docs/kernel/virtual-display.md) describes the experimental native VirtIO GPU and VMware SVGA II drivers and the QEMU runner.
 
+[Booting an Intel Mac](docs/intel-mac-boot.md) describes the GPT image and custom OS 8 Startup Manager icon and label.
+
 1. Locate the preinstalled disk image (`OS8.img`, `OS8.vhd`, or `OS8.vhdx`).
 2. Start it in a virtual machine such as **QEMU**, or use the VHD in **VirtualBox** or a **Hyper-V** Generation 1 virtual machine. Hyper-V Generation 2 takes only `OS8.vhdx`, with Secure Boot turned off
 3. Or write `OS8.img` to a USB drive or an SD card and boot the machine from it. It boots with UEFI or BIOS
@@ -229,6 +231,7 @@ This split follows the distinct [ARM64EC ABI](https://learn.microsoft.com/en-us/
 | --- | --- | --- |
 | `ninja liberntiso` | `OS8.iso` | Install OS 8 from a CD image, in a virtual machine or on a PC. |
 | `ninja liberntimg` | `OS8.img` | Boot a disk with OS 8 already installed. Start it in a virtual machine such as QEMU, or write it to a USB drive or SD card. It boots with UEFI or BIOS. |
+| `ninja os8macimg` | `bootloader/image/OS8.img` | UEFI/GPT image for compatible Intel Macs (amd64 or i386 matching firmware). |
 | `ninja liberntvhd` | `OS8.vhd`, `OS8.vhdx` | Use the same preinstalled disk in virtual machines: the VHD in VirtualBox and Hyper-V Generation 1, the VHDX in Hyper-V Generation 2, which does not take VHD disks. |
 
 Each target builds everything it needs first, and the files are written to the output folder.

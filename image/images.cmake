@@ -2,6 +2,7 @@
 # Include ARM64 hardware boot media configuration.
 include(${CMAKE_SOURCE_DIR}/media/boot/arm64_boot_media.cmake)
 include(${CMAKE_SOURCE_DIR}/media/boot/riscv64_boot_media.cmake)
+include(${CMAKE_SOURCE_DIR}/media/boot/mac_resources.cmake)
 
 file(STRINGS ${REACTOS_SOURCE_DIR}/bootloader/include/bios.h _pcat_image REGEX "^#define BIOS_PCAT_IMAGE_NAME +\"[^\"]+\"")
 string(REGEX REPLACE "^.*\"([^\"]+)\".*$" "\\1" _pcat_image "${_pcat_image}")
@@ -76,7 +77,12 @@ endif()
 ## efisys.bin
 if(DEFINED EFI_PLATFORM_ID)
     set(_efisys_boot_options)
-    set(_efisys_depends native-fatten ${_uefi_loader_deps})
+    os8_mac_fatten_args(_efisys_mac_files EFI/BOOT EFI/LiberNT/Boot)
+    set(_efisys_label EFIBOOT)
+    if(OS8_MAC_RESOURCES)
+        set(_efisys_label "OS 8")
+    endif()
+    set(_efisys_depends native-fatten ${_uefi_loader_deps} ${OS8_MAC_RESOURCES})
     set(_uefi_driver_fatten_options)
     set(_uefi_driver_files)
     if(BOOTLOADER_HTTP_BOOT AND (ARCH STREQUAL "amd64" OR RPI_SUPPORT))
@@ -103,11 +109,12 @@ if(DEFINED EFI_PLATFORM_ID)
 
     add_custom_target(efisys
         COMMAND ${CMAKE_COMMAND} -E rm -f ${CMAKE_CURRENT_BINARY_DIR}/efisys.bin
-        COMMAND native-fatten ${CMAKE_CURRENT_BINARY_DIR}/efisys.bin -format ${_efisys_sectors} EFIBOOT
+        COMMAND native-fatten ${CMAKE_CURRENT_BINARY_DIR}/efisys.bin -format ${_efisys_sectors} "${_efisys_label}"
             ${_efisys_boot_options}
             -mkdir EFI -mkdir EFI/BOOT -add $<TARGET_FILE:${_uefi_loader}> EFI/BOOT/boot${EFI_PLATFORM_ID}.efi
             ${_uefi_loader_files}
             ${_uefi_driver_fatten_options}
+            ${_efisys_mac_files}
         DEPENDS ${_efisys_depends}
         VERBATIM)
 endif()
@@ -678,6 +685,8 @@ if(DEFINED EFI_PLATFORM_ID)
             list(APPEND _preinstall_partition_deps winload)
         endif()
         libernt_standard_disk_ids()
+        os8_mac_fatten_args(_preinstall_mac_files EFI/BOOT EFI/LiberNT/Boot)
+        list(APPEND _preinstall_boot_partition_files ${_preinstall_mac_files})
     endif()
     set(_preinstall_uefi_driver_files ${_uefi_driver_files})
     if(DBG AND NOT _preinstall_uefi_driver_files)
@@ -782,11 +791,15 @@ foreach(_argument IN LISTS _liberntimg_mbr_args _liberntimg_leading_args)
 endforeach()
 
 # TODO: budget the profiler symbols of liberntvhd for its own partition; the fixed system partition leaves none once the payload outgrows it
+set(_preinstall_boot_label LIBERNTBOOT)
+if(OS8_MAC_RESOURCES)
+    set(_preinstall_boot_label "OS 8")
+endif()
 add_custom_command(
     OUTPUT ${_preinstall_boot_partition_file}
     COMMAND ${CMAKE_COMMAND} -E rm -f ${_preinstall_boot_partition_file}
     COMMAND native-fatten ${_preinstall_boot_partition_file}
-        -format ${_preinstall_boot_partition_sectors} ${_preinstall_boot_partition_fs} LIBERNTBOOT
+        -format ${_preinstall_boot_partition_sectors} ${_preinstall_boot_partition_fs} "${_preinstall_boot_label}"
         ${_preinstall_boot_partition_options}
         ${_preinstall_boot_partition_files}
     DEPENDS ${_preinstall_partition_deps} ${_preinstall_boot_partition_inputs}
@@ -1023,6 +1036,14 @@ if(DEFINED EFI_PLATFORM_ID)
     # For devices such as USB drives, add also the EFI boot image into efi/boot.
     add_cd_file(TARGET efisys FILE ${CMAKE_CURRENT_BINARY_DIR}/efisys.bin DESTINATION loader NO_CAB FOR bootcd livecd)
     add_cd_file(TARGET ${_uefi_loader} DESTINATION efi/boot NO_CAB NAME_ON_CD boot${EFI_PLATFORM_ID}.efi FOR bootcd livecd)
+    foreach(_resource IN LISTS OS8_MAC_RESOURCES)
+        get_filename_component(_name "${_resource}" NAME)
+        if(_name STREQUAL "VolumeIcon.icns")
+            add_cd_file(FILE "${_resource}" DESTINATION root NO_CAB NAME_ON_CD ".${_name}" FOR bootcd livecd)
+        else()
+            add_cd_file(FILE "${_resource}" DESTINATION efi/boot NO_CAB NAME_ON_CD ".${_name}" FOR bootcd livecd)
+        endif()
+    endforeach()
     if(BOOTLOADER_UEFI)
         # Setup started on Windows boots this medium from a copy on disk with the same boot entry.
         add_cd_file(TARGET bootloader${_uefi_media_store}bcd

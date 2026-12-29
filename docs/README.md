@@ -8,6 +8,7 @@ The website publishes them in the [LiberNT wiki](https://libernt.com/wiki/).
 
 - [Applications](applications/README.md)
 - [Kernel](kernel/README.md)
+- [Intel Mac boot media](intel-mac-boot.md)
 - [Service start order](services/README.md)
 
 ## How to write a page

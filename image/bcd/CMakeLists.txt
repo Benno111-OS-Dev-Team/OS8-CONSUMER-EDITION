@@ -171,10 +171,19 @@ endif()
 
 bootloader_bcd_store(${CMAKE_CURRENT_BINARY_DIR})
 
+include(${REACTOS_SOURCE_DIR}/media/boot/mac_resources.cmake)
+os8_mac_fatten_args(_mac_fatten_files EFI/BOOT EFI/LiberNT/Boot)
+set(_esp_label LIBERNT)
+set(_media_label EFIBOOT)
+if(OS8_MAC_RESOURCES)
+    set(_esp_label "OS 8")
+    set(_media_label "OS 8")
+endif()
+
 add_custom_command(
     OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/esp.fat
     COMMAND native-fatten ${CMAKE_CURRENT_BINARY_DIR}/esp.fat
-        -format ${BOOTLOADER_ESP_SECTORS} fat32 LIBERNT
+        -format ${BOOTLOADER_ESP_SECTORS} fat32 "${_esp_label}"
         -mkdir EFI
         -mkdir EFI/BOOT
         -mkdir EFI/LiberNT
@@ -182,7 +191,8 @@ add_custom_command(
         -add $<TARGET_FILE:bootmgfw> EFI/BOOT/${_efi_name}
         -add $<TARGET_FILE:bootmgfw> EFI/LiberNT/Boot/bootmgfw.efi
         -add ${CMAKE_CURRENT_BINARY_DIR}/BCD EFI/LiberNT/Boot/BCD
-    DEPENDS native-fatten bootmgfw ${CMAKE_CURRENT_BINARY_DIR}/BCD
+        ${_mac_fatten_files}
+    DEPENDS native-fatten bootmgfw ${CMAKE_CURRENT_BINARY_DIR}/BCD ${OS8_MAC_RESOURCES}
     VERBATIM)
 
 add_custom_target(bootloaderesp DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/esp.fat)
@@ -206,6 +216,10 @@ add_custom_target(bootloaderimg
         -name OS8
     DEPENDS native-mkdiskimg ${CMAKE_CURRENT_BINARY_DIR}/esp.fat preinstall_partition
     VERBATIM)
+
+if(OS8_MAC_RESOURCES)
+    add_custom_target(os8macimg DEPENDS bootloaderimg)
+endif()
 
 set(BOOTLOADER_MEDIA_RAMDISK_EXTRA "64M" CACHE STRING "Writable space added to the RAM disk of the live medium")
 set(BOOTLOADER_MEDIA_SECTORS 8192)
@@ -247,7 +261,7 @@ function(bootloader_media _target _directory _image)
 
     add_custom_target(${_target}
         COMMAND native-fatten ${_directory}/efisys.bin
-            -format ${BOOTLOADER_MEDIA_SECTORS} fat EFIBOOT
+            -format ${BOOTLOADER_MEDIA_SECTORS} fat "${_media_label}"
             -mkdir EFI
             -mkdir EFI/BOOT
             -mkdir EFI/LiberNT
@@ -255,6 +269,7 @@ function(bootloader_media _target _directory _image)
             -add $<TARGET_FILE:bootmgfw> EFI/BOOT/${_efi_name}
             -add $<TARGET_FILE:winload> EFI/LiberNT/Boot/winload.efi
             -add ${_directory}/BCD EFI/LiberNT/Boot/BCD
+            ${_mac_fatten_files}
         COMMAND ${CMAKE_COMMAND} -DMODE=list
             -DBASE=${REACTOS_BINARY_DIR}/boot/livecd.$<CONFIG>.lst
             -DOPTIONAL=${REACTOS_BINARY_DIR}/boot/livecd.optional.$<CONFIG>.lst
@@ -276,7 +291,7 @@ function(bootloader_media _target _directory _image)
             -duplicates-once -no-cache-inodes -graft-points
             -path-list ${_directory}/files.lst
         COMMAND native-mkdiskimg -cd ${_image} ${_bios_hybrid_mbr} -signature ${_signature} -diskid ${_disk}
-        DEPENDS native-fatten native-mkisofs native-mkdiskimg native-wimage bootmgfw winload ${_directory}/BCD ${_bios_depends}
+        DEPENDS native-fatten native-mkisofs native-mkdiskimg native-wimage bootmgfw winload ${_directory}/BCD ${_bios_depends} ${OS8_MAC_RESOURCES}
         VERBATIM)
 
     add_dependencies(${_target} livecd_hives livecd_files)
