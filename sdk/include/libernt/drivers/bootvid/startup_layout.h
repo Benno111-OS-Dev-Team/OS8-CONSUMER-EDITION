@@ -54,3 +54,11 @@ InbvStartupFilledWidth(ULONG Width, ULONG Progress)
     return (ULONG)((ULONGLONG)Width * min(Progress, INBV_STARTUP_PROGRESS_MAX) /
                    INBV_STARTUP_PROGRESS_MAX);
 }
+
+static inline BOOLEAN
+InbvStartupStatusBuffersFit(ULONG Width, ULONG Height, SIZE_T MaxSize)
+{
+    return Width && Height &&
+           Height <= MaxSize / Width &&
+           sizeof(ULONG) <= MaxSize / Width;
+}

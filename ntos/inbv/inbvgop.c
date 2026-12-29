@@ -308,9 +308,8 @@ InbvGopLogoSetup(
             g_Status.PixelHeight = (ULONG)(((ULONGLONG)g_Status.Height * DisplayInfo.PhysicalHeight) /
                                            DisplayInfo.Height);
             g_Status.PixelWidth = DisplayInfo.PhysicalWidth;
-            if (g_Status.PixelWidth && g_Status.PixelHeight &&
-                g_Status.PixelWidth <= MAXULONG_PTR / g_Status.PixelHeight &&
-                g_Status.PixelWidth <= MAXULONG_PTR / sizeof(ULONG))
+            if (InbvStartupStatusBuffersFit(g_Status.PixelWidth, g_Status.PixelHeight,
+                                            MAXULONG_PTR))
             {
                 g_Status.Coverage = ExAllocatePoolWithTag(NonPagedPool,
                     (SIZE_T)g_Status.PixelWidth * g_Status.PixelHeight, INBV_LOGO_POOL_TAG);

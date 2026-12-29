@@ -12,6 +12,7 @@
 #include <stdint.h>
 #include <stdio.h>
 typedef uint32_t ULONG, *PULONG;
+typedef size_t SIZE_T;
 typedef uint64_t ULONGLONG;
 typedef uint16_t USHORT;
 typedef int BOOLEAN;
@@ -52,6 +53,15 @@ int main(void)
     assert(!InbvStartupLayout(0,480,216,180,&logo,&bar));
     assert(!InbvStartupLayout(640,15,216,180,&logo,&bar));
     assert(!InbvStartupLayout(640,480,0,180,&logo,&bar));
+    assert(InbvStartupStatusBuffersFit(1920,1080,UINT32_MAX));
+    assert(!InbvStartupStatusBuffersFit(0,1080,UINT32_MAX));
+    assert(!InbvStartupStatusBuffersFit(1920,0,UINT32_MAX));
+    assert(InbvStartupStatusBuffersFit(UINT32_MAX/4,4,UINT32_MAX));
+    assert(!InbvStartupStatusBuffersFit(UINT32_MAX/4+1,1,UINT32_MAX));
+    assert(!InbvStartupStatusBuffersFit(65536,65536,UINT32_MAX));
+#if SIZE_MAX > UINT32_MAX
+    assert(InbvStartupStatusBuffersFit(UINT32_MAX,UINT32_MAX,SIZE_MAX));
+#endif
     assert(sizeof(VG_HEADER)==24 && sizeof(VG_DISPLAY_INFO)==408);
     assert(sizeof(VG_CREATE)==40 && sizeof(VG_ATTACH_BACKING)==48);
     assert(sizeof(VG_SCANOUT)==48 && sizeof(VG_TRANSFER_REQUEST)==56);
