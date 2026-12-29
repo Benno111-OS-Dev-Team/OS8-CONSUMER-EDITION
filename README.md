@@ -1,3 +1,4 @@
+Note os8 is a current alpha and its goal is to make a system for me to daily drive soon i be doing things upstream from a branch thats ment for that porpes that branch whill keep the liber nt branding
 > **English** | [中文](translations/zh-CN/README.md) | [Français](translations/fr-FR/README.md) | [Español](translations/es-ES/README.md) | [日本語](translations/ja-JP/README.md) | [العربية](translations/ar-MA/README.md) | [Українська](translations/uk-UA/README.md)
 
 <p align="center">
