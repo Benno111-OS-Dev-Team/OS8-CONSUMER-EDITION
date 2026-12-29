@@ -15,6 +15,11 @@ extern "C" {
 #endif
 
 CODE_SEG("INIT")
+VOID
+NTAPI
+InbvStartLegacyProgress(ULONG Width, ULONG Height, ULONG LogoBottom);
+
+CODE_SEG("INIT")
 BOOLEAN
 NTAPI
 InbvGopHandleBootBitmap(VOID);

@@ -116,6 +116,8 @@ If the download ends in `.zip`, extract it once. On Windows, right-click the ZIP
 
 The quickest way to try OS 8 is the preinstalled disk:
 
+[QEMU/KVM virtual display setup](docs/kernel/virtual-display.md) describes the experimental native VirtIO GPU and VMware SVGA II drivers and the QEMU runner.
+
 1. Locate the preinstalled disk image (`OS8.img`, `OS8.vhd`, or `OS8.vhdx`).
 2. Start it in a virtual machine such as **QEMU**, or use the VHD in **VirtualBox** or a **Hyper-V** Generation 1 virtual machine. Hyper-V Generation 2 takes only `OS8.vhdx`, with Secure Boot turned off
 3. Or write `OS8.img` to a USB drive or an SD card and boot the machine from it. It boots with UEFI or BIOS

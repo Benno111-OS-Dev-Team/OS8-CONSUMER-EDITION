@@ -30,6 +30,7 @@ if(ARCH STREQUAL "amd64")
 endif()
 if(ARCH STREQUAL "amd64" OR ARCH STREQUAL "i386")
     add_subdirectory(hdgfx)
+    add_subdirectory(virtualdisplay)
 endif()
 if(ARCH STREQUAL "arm")
     add_subdirectory(tegradc)  # Tegra 3 display-only WDDM miniport

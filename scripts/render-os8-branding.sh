@@ -56,8 +56,9 @@ for p in dll/cpl/appwiz/resources/watermark.bmp dll/cpl/hdwwiz/resources/waterma
 done
 magick -size 413x72 xc:'#101c30' \( "$LOGO" -resize 60x60 \) -geometry +24+11 -composite -font "$FONT" -pointsize 42 -fill white -gravity northwest -annotate +103+6 'OS 8' -strip -type TrueColor "BMP3:dll/win32/shell32/res/bitmaps/aboutbanner.bmp"
 cp dll/win32/shell32/res/bitmaps/aboutbanner.bmp dll/win32/syssetup/resources/reactos.bmp
-# Kernel wordmark (32-bit BGRA BMP with its original dimensions and black canvas).
-magick -size 652x120 xc:black \( "$LOGO" -resize 108x108 \) -geometry +172+14 -composite -font "$FONT" -pointsize 84 -fill white -gravity northwest -annotate +310+4 'OS 8' -alpha set -channel A -evaluate set 100% +channel -define bmp:format=bmp5 -type TrueColorAlpha "BMP:ntos/inbv/resources/reactos_logo.bmp"
+# Centered kernel boot mark (32-bit BGRA BMP with a black canvas).
+magick "$LOGO" -trim +repage -resize 216x180 -background black -gravity center -extent 216x180 -alpha remove -alpha set -channel A -evaluate set 100% +channel -define bmp:format=bmp5 -type TrueColorAlpha "BMP:ntos/inbv/resources/reactos_logo.bmp"
+magick ntos/inbv/resources/reactos_logo.bmp -alpha set -channel A -evaluate set 100% +channel -depth 8 "RGBA:bootloader/gui/assets/startup-logo.rgba"
 
 # Legacy VGA boot logo uses the existing 16-color BMP resource format.
 magick -size 190x224 xc:black \( "$LOGO" -resize 145x145 \) -geometry +22+18 -composite -font "$FONT" -pointsize 38 -fill white -gravity northwest -annotate +43+155 'OS 8' -depth 8 "RGB:$TMP/legacy.rgb"

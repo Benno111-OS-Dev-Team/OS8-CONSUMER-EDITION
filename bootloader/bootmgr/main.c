@@ -719,8 +719,12 @@ BmStartEntry(
     _In_ PBM_ENTRY Entry,
     _In_ PBM_STARTUP Startup)
 {
+    BOOLEAN Os8 = !Entry->FirmwareDevice && _wcsicmp(Entry->Id, BM_LIBERNT_ENTRY) == 0;
+
+    if (Os8)
+        BootUiShowStartupLogo(0, "Starting OS 8");
     FbGuiVtbl.UnInitialize();
-    if (!UiKeepFirmwareScreen)
+    if (!Os8)
         GuiShowFirmwareLogo();
     BmStartSelectedApplication(Entry, Startup);
     GuiInitialize();
@@ -982,8 +986,6 @@ BmRunMenu(
     if (GuiInitialize())
     {
         UiKeepFirmwareScreen = (Timeout > 0);
-        if (UiKeepFirmwareScreen)
-            GuiShowFirmwareLogo();
         UiMenuIdle = BmMenuIdle;
         UiMenuImages = BmMenuImages;
         BmRunGuiMenu(Timeout);

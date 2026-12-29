@@ -397,6 +397,7 @@ InbvFinishBootScreen(VOID)
 {
     if (KeGetCurrentIrql() != PASSIVE_LEVEL) return;
 
+    InbvGopLogoComplete();
     InbvGopLogoStop();
     InbvGopClearStatus();
     InbvGopCaptureScreen();

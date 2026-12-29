@@ -12,6 +12,8 @@
 #include "bootui_font.h"
 #include "bootui_icons.h"
 #include "bootui_logo.h"
+#include "bootui_startup_logo.h"
+#include <drivers/bootvid/startup_layout.h>
 
 #define BOOTUI_TEXT 0xF3F6F8
 #define BOOTUI_MUTED 0x9EABC3
@@ -121,15 +123,6 @@ BootUiRect(LONG X, LONG Y, ULONG Width, ULONG Height, ULONG Radius,
             BootUiPixel(Col, Row, Color, Coverage);
         }
     }
-}
-
-static VOID
-BootUiPresentRegion(ULONG Top, ULONG Height)
-{
-    if (!BootUiPixels)
-        return;
-    VidFbPresent(BootUiPixels, 0, Top, BootUiWidth, Height);
-    MachVideoSync();
 }
 
 static VOID
@@ -814,25 +807,50 @@ BootUiSetProgressBarText(PCSTR Text)
     RtlStringCbCopyA(BootUiProgressText, sizeof(BootUiProgressText), Text);
 }
 
+VOID
+BootUiShowStartupLogo(ULONG Progress, PCSTR Text)
+{
+    INBV_STARTUP_RECT Logo, Bar;
+    ULONG X, Y, Size, TextTop, Filled;
+
+    if (!BootUiPixels ||
+        !InbvStartupLayout(BootUiWidth, BootUiHeight, 216, 180, &Logo, &Bar))
+        return;
+
+    BootUiSetClip(0, 0, BootUiWidth, BootUiHeight);
+    BootUiBackground(BootUiHeight);
+    for (Y = 0; Y < Logo.Height; ++Y)
+    {
+        for (X = 0; X < Logo.Width; ++X)
+        {
+            const UCHAR *Pixel = bootui_startup_logo +
+                (((SIZE_T)Y * 180 / Logo.Height) * 216 +
+                 (SIZE_T)X * 216 / Logo.Width) * 4;
+            BootUiPixel(Logo.X + X, Logo.Y + Y,
+                        ((ULONG)Pixel[0] << 16) | ((ULONG)Pixel[1] << 8) | Pixel[2], 255);
+        }
+    }
+
+    Filled = InbvStartupFilledWidth(Bar.Width, Progress);
+    BootUiRect(Bar.X, Bar.Y, Bar.Width, Bar.Height, 0, 0x323A46, 255);
+    BootUiRect(Bar.X, Bar.Y, Filled, Bar.Height, 0, 0x68BEFF, 255);
+    Size = max(14, BootUiFontSize - 3);
+    TextTop = Bar.Y + Bar.Height + max(BootUiHeight / 40, 4);
+    if (Text && TextTop + Size * 2 < BootUiHeight)
+        BootUiCentered(TextTop, Text, Size, BOOTUI_MUTED);
+    BootUiPresent();
+}
+
 static VOID
 BootUiTickProgressBar(ULONG Progress)
 {
-    ULONG Width = min(720, BootUiWidth - 64);
-    ULONG Left = (BootUiWidth - Width) / 2;
-    ULONG Top = BootUiHeight - 100;
-    BootUiRect(0, Top - 20, BootUiWidth, 120, 0, 0, 255);
-    BootUiCentered(Top, BootUiProgressText, max(14, BootUiFontSize - 3), BOOTUI_MUTED);
-    BootUiRect(Left, Top + 44, Width, 10, 5, 0x23314A, 255);
-    BootUiRect(Left, Top + 44, Width * min(Progress, 10000) / 10000, 10, 5, BOOTUI_ACCENT, 255);
-    BootUiPresentRegion(Top - 20, 120);
+    BootUiShowStartupLogo(Progress, BootUiProgressText);
 }
 
 static VOID
 BootUiDrawProgressBar(ULONG Left, ULONG Top, ULONG Right, ULONG Bottom, PCSTR Text)
 {
     UiKeepFirmwareScreen = TRUE;
-    BootUiBackground(BootUiHeight);
-    BootUiPresent();
     UiInitProgressBar(Left, Top, Right, Bottom, Text);
 }
 
@@ -1052,33 +1070,18 @@ BootUiDrawMenu(PUI_MENU_INFO Menu)
 }
 
 static VOID
-BootUiCountdownClip(ULONG Size)
-{
-    BootUiSetClip(0, BootUiHeight - 100 - Size / 4, BootUiWidth, BootUiHeight - 56 + 2 * Size);
-}
-
-static VOID
 BootUiEraseCountdown(VOID)
 {
-    BootUiCountdownClip(max(14, BootUiFontSize - 3));
-    BootUiBackground(BootUiHeight);
-    BootUiPresent();
-    BootUiSetClip(0, 0, BootUiWidth, BootUiHeight);
+    BootUiShowStartupLogo(0, NULL);
 }
 
 static VOID
 BootUiDrawCountdown(LONG TimeOut)
 {
-    CHAR Text[80];
-    ULONG Size = max(14, BootUiFontSize - 3);
-    BootUiCountdownClip(Size);
-    BootUiBackground(BootUiHeight);
-    RtlStringCbPrintfA(Text, sizeof(Text), "Starting in %ld %s", TimeOut,
-                       TimeOut == 1 ? "second" : "seconds");
-    BootUiCentered(BootUiHeight - 100, Text, Size, BOOTUI_TEXT);
-    BootUiCentered(BootUiHeight - 56, "Press a key, a volume button, or tap to open the boot menu", Size, BOOTUI_TEXT);
-    BootUiPresent();
-    BootUiSetClip(0, 0, BootUiWidth, BootUiHeight);
+    CHAR Text[120];
+    RtlStringCbPrintfA(Text, sizeof(Text), "Starting in %ld %s - press any key for boot options",
+                       TimeOut, TimeOut == 1 ? "second" : "seconds");
+    BootUiShowStartupLogo(0, Text);
 }
 
 static ULONG

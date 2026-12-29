@@ -118,6 +118,7 @@ NTAPI
 DisplayBootBitmap(VOID)
 {
     VID_DISPLAY_INFO DisplayInfo;
+    ULONG LogoWidth, LogoHeight;
 
     if (InbvGopHandleBootBitmap()) return;
 
@@ -134,9 +135,12 @@ DisplayBootBitmap(VOID)
                                  DisplayInfo.Height / 2);
     }
 
-    InbvDrawResourceCentered(IDB_COPYRIGHT,
-                             DisplayInfo.Width / 2,
-                             DisplayInfo.Height - DisplayInfo.Height / 8);
+    if (InbvBitmapExtent(InbvGetResourceAddress(IDB_LOGO_DEFAULT), &LogoWidth, &LogoHeight) &&
+        LogoHeight <= DisplayInfo.Height)
+    {
+        InbvStartLegacyProgress(DisplayInfo.Width, DisplayInfo.Height,
+                                (DisplayInfo.Height + LogoHeight) / 2);
+    }
 
     InbvSetTextColor(BV_COLOR_WHITE);
     InbvSetScrollRegion(0, 0, DisplayInfo.Width - 1, DisplayInfo.Height - 1);
@@ -147,7 +151,6 @@ VOID
 NTAPI
 FinalizeBootLogo(VOID)
 {
-    /* The logo stays up, turning, until a display driver takes the screen */
     InbvGopLogoComplete();
 }
 

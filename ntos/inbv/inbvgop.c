@@ -12,6 +12,7 @@
 #include "logo.h"
 #include "resource.h"
 #include "inbvgop.h"
+#include <drivers/bootvid/startup_layout.h>
 
 
 #ifndef BI_RGB
@@ -20,67 +21,23 @@
 #ifndef BI_BITFIELDS
 #define BI_BITFIELDS 3
 #endif
-#define INBV_WORDMARK_SCALE_NUM     2
-#define INBV_WORDMARK_SCALE_DEN     5
-#define INBV_WORDMARK_TOP_VPOS      0.08f
-#define INBV_WORDMARK_BGRT_SAFE_TOP 0.35f
-#define INBV_CENTERMARK_VPOS        0.625f
-
 #define INBV_LOGO_FRAME_MS          15
-#define INBV_LOGO_DEFAULT_INCREMENT 100000UL
 #define INBV_LOGO_POOL_TAG          'oLbI'
-#define INBV_LOGO_WIDTH             51
-#define INBV_LOGO_TOP_WIDTH         64
-#define INBV_LOGO_LIFT              20
-#define INBV_LOGO_UNITS             407
-#define INBV_LOGO_PROGRESS_MAX      10000
+#define INBV_LOGO_PROGRESS_MAX      INBV_STARTUP_PROGRESS_MAX
 #define INBV_LOGO_PROGRESS_CEILING  9500
 #define INBV_LOGO_PROGRESS_SHARE    5
-#define INBV_LOGO_PROGRESS_RATE     16000
-#define INBV_LOGO_BAR_LENGTH        7000
-#define INBV_LOGO_LOOP_CYCLE_MS     2500
-#define INBV_LOGO_MAX_RECTS         8
 #define INBV_LOGO_RED               0xE0
 #define INBV_LOGO_GREEN             0xE0
 #define INBV_LOGO_BLUE              0xE0
 
-typedef struct _INBV_GOP_RECT
-{
-    ULONG X;
-    ULONG Y;
-    ULONG Width;
-    ULONG Height;
-} INBV_GOP_RECT, *PINBV_GOP_RECT;
-
-typedef struct _INBV_LOGO_RECT
-{
-    LONG Left;
-    LONG Top;
-    LONG Right;
-    LONG Bottom;
-} INBV_LOGO_RECT, *PINBV_LOGO_RECT;
-
-static const INBV_LOGO_RECT InbvLogoShape[2][2] =
-{
-    { {   0,  42,  42, 160 }, {  42, 118, 407, 160 } },
-    { { 365,   0, 407, 118 }, {   0,   0, 365,  42 } },
-};
+typedef INBV_STARTUP_RECT INBV_GOP_RECT, *PINBV_GOP_RECT;
 
 typedef struct _INBV_LOGO_STATE
 {
-    ULONG Left, Top;
-    ULONG Width, Height;
-    INBV_LOGO_RECT Shape[2][2];
-    LONG LineX[2];
-    LONG LineY[2];
-    LONG HalfX, HalfY;
-    LONG Perimeter;
-    LONG LineTail;
-    LONG LineLength;
-    ULONG FillEnd;
-    ULONG Lut[256];
-    ULONGLONG FrameInterval;
-    PULONG Frame;
+    INBV_STARTUP_RECT Bar;
+    PULONG Row;
+    ULONG TrackColor, FillColor;
+    BOOLEAN Native;
 } INBV_LOGO_STATE;
 
 typedef struct _INBV_STATUS_LINE
@@ -222,89 +179,21 @@ InbvGopValidateWordmarkHeader(_In_ const BITMAPINFOHEADER *Header)
     return FALSE;
 }
 
-static
-BOOLEAN
-InbvGopComputeWordmarkRect(
-    _In_ ULONG ScreenWidth,
-    _In_ ULONG ScreenHeight,
-    _In_ ULONG Dpi,
-    _Out_ PINBV_GOP_RECT Rect)
-{
-    PBITMAPINFOHEADER Header;
-    ULONG SrcWidth, SrcHeight;
-    ULONG DstWidth, DstHeight;
-    ULONG MaxWidth, SafeBottom;
-
-    if (!Rect)
-        return FALSE;
-
-    Header = (PBITMAPINFOHEADER)InbvGetResourceAddress(IDB_GOP_LOGO);
-    if (!InbvGopValidateWordmarkHeader(Header))
-        return FALSE;
-
-    SrcWidth = (ULONG)Header->biWidth;
-    SrcHeight = (Header->biHeight < 0) ? (ULONG)(-Header->biHeight) : (ULONG)Header->biHeight;
-    if (!SrcWidth || !SrcHeight)
-        return FALSE;
-
-    DstWidth = (ULONG)(((ULONGLONG)SrcWidth * INBV_WORDMARK_SCALE_NUM +
-                        INBV_WORDMARK_SCALE_DEN / 2) /
-                       INBV_WORDMARK_SCALE_DEN);
-    DstWidth = InbvGopScaleForDpi(DstWidth, Dpi);
-    if (DstWidth == 0)
-        DstWidth = 1;
-
-    DstHeight = (ULONG)(((ULONGLONG)SrcHeight * INBV_WORDMARK_SCALE_NUM +
-                         INBV_WORDMARK_SCALE_DEN / 2) /
-                        INBV_WORDMARK_SCALE_DEN);
-    DstHeight = InbvGopScaleForDpi(DstHeight, Dpi);
-    if (DstHeight == 0)
-        DstHeight = 1;
-
-    /*
-     * Preserve the logo aspect ratio if an extreme configured scale would
-     * overlap the display edge or the firmware-logo safe area.
-     */
-    MaxWidth = max((ScreenWidth * 9) / 10, 1UL);
-    SafeBottom = max((ULONG)(ScreenHeight * INBV_WORDMARK_BGRT_SAFE_TOP), 1UL);
-    if (DstWidth > MaxWidth)
-    {
-        DstHeight = max((ULONG)(((ULONGLONG)DstHeight * MaxWidth) / DstWidth), 1UL);
-        DstWidth = MaxWidth;
-    }
-    if (DstHeight > SafeBottom)
-    {
-        DstWidth = max((ULONG)(((ULONGLONG)DstWidth * SafeBottom) / DstHeight), 1UL);
-        DstHeight = SafeBottom;
-    }
-
-    Rect->Width = DstWidth;
-    Rect->Height = DstHeight;
-    Rect->X = (ScreenWidth > DstWidth) ? ((ScreenWidth - DstWidth) / 2) : 0;
-
-    {
-        ULONG TopMargin = (ULONG)(ScreenHeight * INBV_WORDMARK_TOP_VPOS + 0.5f);
-        if (TopMargin + DstHeight > SafeBottom)
-            TopMargin = (SafeBottom > DstHeight) ? (SafeBottom - DstHeight) : 0;
-        if (TopMargin + DstHeight > ScreenHeight)
-            TopMargin = (ScreenHeight > DstHeight) ? (ScreenHeight - DstHeight) : 0;
-        Rect->Y = TopMargin;
-    }
-    return TRUE;
-}
-
 static VOID
 InbvGopLogoResetState(VOID)
 {
-    if (g_Logo.Frame)
-        ExFreePoolWithTag(g_Logo.Frame, INBV_LOGO_POOL_TAG);
+    if (g_Logo.Row)
+        ExFreePoolWithTag(g_Logo.Row, INBV_LOGO_POOL_TAG);
     RtlZeroMemory(&g_Logo, sizeof(g_Logo));
 }
 
 static BOOLEAN
-InbvGopLogoBlit(VOID)
+InbvGopLogoBlit(ULONG Progress)
 {
     const INBV_LOGO_STATE *S = &g_Logo;
+    const INBV_STARTUP_RECT *Bar = &S->Bar;
+    ULONG Filled = InbvStartupFilledWidth(Bar->Width, Progress);
+    ULONG x, y;
 
     InbvAcquireLock();
     if (!InbvIsBootDriverInstalled() ||
@@ -313,407 +202,144 @@ InbvGopLogoBlit(VOID)
         InbvReleaseLock();
         return FALSE;
     }
-    VidBufferToScreenBlt((PUCHAR)S->Frame, S->Left, S->Top,
-                         S->Width, S->Height, S->Width * sizeof(ULONG));
+
+    if (S->Native)
+    {
+        for (x = 0; x < Bar->Width; ++x)
+            S->Row[x] = x < Filled ? S->FillColor : S->TrackColor;
+        for (y = 0; y < Bar->Height; ++y)
+            VidBufferToScreenBlt((PUCHAR)S->Row, Bar->X, Bar->Y + y,
+                                 Bar->Width, 1, Bar->Width * sizeof(ULONG));
+    }
+    else
+    {
+        VidSolidColorFill(Bar->X, Bar->Y, Bar->X + Bar->Width - 1,
+                          Bar->Y + Bar->Height - 1, BV_COLOR_DARK_GRAY);
+        if (Filled)
+            VidSolidColorFill(Bar->X, Bar->Y, Bar->X + Filled - 1,
+                              Bar->Y + Bar->Height - 1, BV_COLOR_WHITE);
+    }
     InbvReleaseLock();
     return TRUE;
-}
-
-static LONG
-InbvGopLogoOverlap(LONG Low, LONG High, LONG Pixel)
-{
-    LONG Start = max(Low, Pixel * 256);
-    LONG End = min(High, (Pixel + 1) * 256);
-    return (End > Start) ? (End - Start) : 0;
-}
-
-static VOID
-InbvGopLogoCover(
-    _In_reads_(Count) const INBV_LOGO_RECT *Rects,
-    _In_ ULONG Count)
-{
-    const INBV_LOGO_STATE *S = &g_Logo;
-    LONG OverlapY[INBV_LOGO_MAX_RECTS];
-    ULONG i, x, y;
-
-    for (y = 0; y < S->Height; y++)
-    {
-        PULONG Row = S->Frame + (SIZE_T)y * S->Width;
-
-        for (i = 0; i < Count; i++)
-            OverlapY[i] = InbvGopLogoOverlap(Rects[i].Top, Rects[i].Bottom, (LONG)y);
-
-        for (x = 0; x < S->Width; x++)
-        {
-            ULONG Coverage = 0;
-
-            for (i = 0; i < Count; i++)
-            {
-                if (OverlapY[i])
-                {
-                    Coverage += (ULONG)(OverlapY[i] *
-                                        InbvGopLogoOverlap(Rects[i].Left, Rects[i].Right, (LONG)x));
-                }
-            }
-
-            Coverage = (Coverage * 255 + 32768) >> 16;
-            Row[x] = S->Lut[min(Coverage, 255UL)];
-        }
-    }
-}
-
-static VOID
-InbvGopLogoRasterize(
-    _In_ ULONG Progress)
-{
-    const INBV_LOGO_STATE *S = &g_Logo;
-    INBV_LOGO_RECT Rects[4];
-    ULONG Arm;
-
-    for (Arm = 0; Arm < 2; Arm++)
-    {
-        PINBV_LOGO_RECT Stem = &Rects[Arm * 2];
-        PINBV_LOGO_RECT Foot = &Rects[Arm * 2 + 1];
-        LONG StemLength, FootLength, Length, StemFill, FootFill;
-
-        *Stem = S->Shape[Arm][0];
-        *Foot = S->Shape[Arm][1];
-        StemLength = Stem->Bottom - Stem->Top;
-        FootLength = Foot->Right - Foot->Left;
-        Length = (LONG)(((ULONGLONG)Progress * (ULONG)(StemLength + FootLength)) /
-                        INBV_LOGO_PROGRESS_MAX);
-        StemFill = min(Length, StemLength);
-        FootFill = Length - StemFill;
-
-        if (Arm == 0)
-        {
-            Stem->Bottom = Stem->Top + StemFill;
-            Foot->Right = Foot->Left + FootFill;
-        }
-        else
-        {
-            Stem->Top = Stem->Bottom - StemFill;
-            Foot->Left = Foot->Right - FootFill;
-        }
-    }
-
-    InbvGopLogoCover(Rects, RTL_NUMBER_OF(Rects));
-}
-
-static VOID
-InbvGopLogoLinePoint(
-    _In_ ULONG Side,
-    _In_ LONG Distance,
-    _Out_ PLONG X,
-    _Out_ PLONG Y)
-{
-    const INBV_LOGO_STATE *S = &g_Logo;
-
-    switch (Side)
-    {
-        case 0:
-            *X = S->LineX[0];
-            *Y = S->LineY[0] + Distance;
-            break;
-        case 1:
-            *X = S->LineX[0] + Distance;
-            *Y = S->LineY[1];
-            break;
-        case 2:
-            *X = S->LineX[1];
-            *Y = S->LineY[1] - Distance;
-            break;
-        default:
-            *X = S->LineX[1] - Distance;
-            *Y = S->LineY[0];
-            break;
-    }
-}
-
-static ULONG
-InbvGopLogoLineRects(
-    _In_ LONG Tail,
-    _Inout_updates_(INBV_LOGO_MAX_RECTS) PINBV_LOGO_RECT Rects,
-    _In_ ULONG Count)
-{
-    const INBV_LOGO_STATE *S = &g_Logo;
-    const LONG Height = S->LineY[1] - S->LineY[0];
-    const LONG Width = S->LineX[1] - S->LineX[0];
-    const LONG Start[4] = { 0, Height, Height + Width, 2 * Height + Width };
-    const LONG Length[4] = { Height, Width, Height, Width };
-    LONG Shift, From, To, Low, High, X0, Y0, X1, Y1;
-    ULONG Side;
-
-    for (Shift = 0; Shift <= S->Perimeter; Shift += S->Perimeter)
-    {
-        From = Tail - Shift;
-        To = From + S->LineLength;
-
-        for (Side = 0; Side < 4; Side++)
-        {
-            Low = max(From, Start[Side]);
-            High = min(To, Start[Side] + Length[Side]);
-            if (High <= Low)
-                continue;
-            if (Count >= INBV_LOGO_MAX_RECTS)
-                return Count;
-
-            InbvGopLogoLinePoint(Side, Low - Start[Side], &X0, &Y0);
-            InbvGopLogoLinePoint(Side, High - Start[Side], &X1, &Y1);
-            Rects[Count].Left = min(X0, X1) - S->HalfX;
-            Rects[Count].Top = min(Y0, Y1) - S->HalfY;
-            Rects[Count].Right = max(X0, X1) + S->HalfX;
-            Rects[Count].Bottom = max(Y0, Y1) + S->HalfY;
-            Count++;
-        }
-    }
-    return Count;
 }
 
 static VOID NTAPI
 InbvGopLogoThread(PVOID Context)
 {
-    const INBV_LOGO_STATE *S = &g_Logo;
-    const ULONGLONG Cycle = (ULONGLONG)INBV_LOGO_LOOP_CYCLE_MS * 10000;
     LARGE_INTEGER Delay;
-    INBV_LOGO_RECT Rects[INBV_LOGO_MAX_RECTS];
-    ULONGLONG Now, Last, Next, LoopStart = 0;
-    ULONG Shown = 0, Target, Count;
-    LONG Tail;
+    ULONG Shown = MAXULONG, Target;
 
     UNREFERENCED_PARAMETER(Context);
-    Last = Next = KeQueryInterruptTime();
+    Delay.QuadPart = -(LONGLONG)INBV_LOGO_FRAME_MS * 10000;
 
-    for (;;)
+    do
     {
-        Now = KeQueryInterruptTime();
-        if (Shown < INBV_LOGO_PROGRESS_MAX)
+        Target = (ULONG)ReadNoFence(&g_LogoTarget);
+        if (Target != Shown)
         {
-            Target = (ULONG)ReadNoFence(&g_LogoTarget);
-            if (Shown < Target)
-            {
-                Shown = (ULONG)min((ULONGLONG)Target,
-                                   Shown + (Now - Last) * INBV_LOGO_PROGRESS_RATE / 10000000);
-                InbvGopLogoRasterize((ULONG)(((ULONGLONG)Shown * S->FillEnd) /
-                                             INBV_LOGO_PROGRESS_MAX));
-                if (!InbvGopLogoBlit())
-                    break;
-                LoopStart = Now;
-            }
-        }
-        else
-        {
-            Tail = (LONG)((S->LineTail + (Now - LoopStart) * (ULONG)S->Perimeter / Cycle) %
-                          (ULONG)S->Perimeter);
-            Count = InbvGopLogoLineRects(Tail, Rects, 0);
-            Count = InbvGopLogoLineRects((Tail + S->Perimeter / 2) % S->Perimeter, Rects, Count);
-            InbvGopLogoCover(Rects, Count);
-            if (!InbvGopLogoBlit())
+            if (!InbvGopLogoBlit(Target))
                 break;
+            Shown = Target;
         }
+    } while (KeWaitForSingleObject(&g_LogoStop, Executive, KernelMode,
+                                   FALSE, &Delay) == STATUS_TIMEOUT);
 
-        Last = Now;
-        Next += S->FrameInterval;
-        Now = KeQueryInterruptTime();
-        if (Next <= Now)
-            Next = Now + S->FrameInterval;
-        Delay.QuadPart = (LONGLONG)(Now - Next);
-        if (KeWaitForSingleObject(&g_LogoStop,
-                                  Executive,
-                                  KernelMode,
-                                  FALSE,
-                                  &Delay) != STATUS_TIMEOUT)
-        {
-            break;
-        }
-    }
-
-    InbvGopLogoRasterize(INBV_LOGO_PROGRESS_MAX);
-    InbvGopLogoBlit();
-
+    InbvGopLogoBlit((ULONG)ReadNoFence(&g_LogoTarget));
     InbvGopLogoResetState();
     KeSetEvent(&g_LogoDone, IO_NO_INCREMENT, FALSE);
     PsTerminateSystemThread(STATUS_SUCCESS);
 }
 
 CODE_SEG("INIT")
-static LONG
-InbvGopLogoScale(ULONG Units, ULONG Width)
-{
-    return (LONG)((Units * Width + INBV_LOGO_UNITS / 2) / INBV_LOGO_UNITS) * 256;
-}
-
-CODE_SEG("INIT")
 static BOOLEAN
 InbvGopLogoSetup(
-    _In_ ULONG ScreenWidth,
-    _In_ ULONG ScreenHeight)
+    _In_ const INBV_STARTUP_RECT *Bar,
+    _In_ BOOLEAN Native)
 {
     INBV_LOGO_STATE *S = &g_Logo;
     LOADER_PARAMETER_FRAMEBUFFER FbInfo;
+    VID_DISPLAY_INFO DisplayInfo;
     ULONG RedShift, GreenShift, BlueShift;
-    ULONG RedMax, GreenMax, BlueMax;
-    ULONG HalfHeight, CenterY, TopHalf, Lift, Arm, Part, i, Root;
-    ULONG Increment, Frame100ns;
-    LONG StemLength, Total, Reach, Head;
+    ULONG RedMax, GreenMax, BlueMax, i, Root;
 
     RtlZeroMemory(S, sizeof(*S));
+    S->Bar = *Bar;
+    S->Native = Native;
 
-    if (!InbvGopQueryInfo(&FbInfo))
+    if (!Native)
+        return TRUE;
+
+    if (!InbvGopQueryInfo(&FbInfo) || !InbvQueryDisplayInfo(&DisplayInfo) ||
+        !Bar->Width || Bar->Width > MAXULONG / sizeof(ULONG))
         return FALSE;
 
-    S->Width = InbvGopScaleForDpi(INBV_LOGO_WIDTH, FbInfo.Dpi);
-    for (Arm = 0; Arm < 2; Arm++)
+    S->Row = ExAllocatePoolWithTag(NonPagedPool,
+                                  (SIZE_T)Bar->Width * sizeof(ULONG),
+                                  INBV_LOGO_POOL_TAG);
+    if (!S->Row)
+        return FALSE;
+
+    RedShift = InbvMaskShift(FbInfo.RedMask);
+    GreenShift = InbvMaskShift(FbInfo.GreenMask);
+    BlueShift = InbvMaskShift(FbInfo.BlueMask);
+    RedMax = InbvMaskMax(FbInfo.RedMask >> RedShift);
+    GreenMax = InbvMaskMax(FbInfo.GreenMask >> GreenShift);
+    BlueMax = InbvMaskMax(FbInfo.BlueMask >> BlueShift);
+    S->TrackColor = InbvPackColor(FbInfo.RedMask, FbInfo.GreenMask, FbInfo.BlueMask,
+                                 RedShift, GreenShift, BlueShift,
+                                 RedMax, GreenMax, BlueMax, 50, 58, 70);
+    S->FillColor = InbvPackColor(FbInfo.RedMask, FbInfo.GreenMask, FbInfo.BlueMask,
+                                RedShift, GreenShift, BlueShift,
+                                RedMax, GreenMax, BlueMax, 104, 190, 255);
+
+    if (DisplayInfo.PhysicalHeight && DisplayInfo.Height && DisplayInfo.Width &&
+        DisplayInfo.CharacterWidth && DisplayInfo.CharacterHeight < DisplayInfo.Height)
     {
-        for (Part = 0; Part < 2; Part++)
-        {
-            const INBV_LOGO_RECT *Source = &InbvLogoShape[Arm][Part];
-            PINBV_LOGO_RECT Rect = &S->Shape[Arm][Part];
-
-            Rect->Left = InbvGopLogoScale(Source->Left, S->Width);
-            Rect->Top = InbvGopLogoScale(Source->Top, S->Width);
-            Rect->Right = InbvGopLogoScale(Source->Right, S->Width);
-            Rect->Bottom = InbvGopLogoScale(Source->Bottom, S->Width);
-            S->Height = max(S->Height, (ULONG)Rect->Bottom / 256);
-        }
-    }
-
-    if (S->Width == 0 ||
-        S->Height == 0 ||
-        S->Width > ScreenWidth ||
-        S->Height > ScreenHeight)
-    {
-        return FALSE;
-    }
-
-    S->HalfX = max(S->Shape[0][0].Right - S->Shape[0][0].Left,
-                   S->Shape[1][0].Right - S->Shape[1][0].Left) / 2;
-    S->HalfY = max(S->Shape[0][1].Bottom - S->Shape[0][1].Top,
-                   S->Shape[1][1].Bottom - S->Shape[1][1].Top) / 2;
-    S->LineX[0] = (S->Shape[0][0].Left + S->Shape[0][0].Right) / 2;
-    S->LineX[1] = (S->Shape[1][0].Left + S->Shape[1][0].Right) / 2;
-    S->LineY[0] = (S->Shape[1][1].Top + S->Shape[1][1].Bottom) / 2;
-    S->LineY[1] = (S->Shape[0][1].Top + S->Shape[0][1].Bottom) / 2;
-    S->Perimeter = 2 * ((S->LineY[1] - S->LineY[0]) + (S->LineX[1] - S->LineX[0]));
-    if (S->Perimeter <= 0)
-        return FALSE;
-
-    StemLength = S->Shape[0][0].Bottom - S->Shape[0][0].Top;
-    Total = StemLength + S->Shape[0][1].Right - S->Shape[0][1].Left;
-    if (Total <= 0)
-        return FALSE;
-
-    Reach = (LONG)(((ULONGLONG)INBV_LOGO_BAR_LENGTH * (ULONG)(S->Perimeter / 2)) /
-                   INBV_LOGO_PROGRESS_MAX);
-    S->FillEnd = (ULONG)min(((ULONGLONG)(ULONG)Reach * INBV_LOGO_PROGRESS_MAX) / (ULONG)Total,
-                            (ULONGLONG)INBV_LOGO_PROGRESS_MAX);
-    Reach = (LONG)(((ULONGLONG)S->FillEnd * (ULONG)Total) / INBV_LOGO_PROGRESS_MAX);
-    S->LineTail = S->Shape[0][0].Top + S->HalfY - S->LineY[0];
-    if (Reach <= StemLength)
-        Head = S->Shape[0][0].Top + Reach - S->HalfY - S->LineY[0];
-    else
-        Head = (S->LineY[1] - S->LineY[0]) + Reach - StemLength;
-    S->LineLength = max(Head - S->LineTail, 1);
-
-    S->Left = (ScreenWidth - S->Width) / 2;
-
-    HalfHeight = ScreenHeight / 2;
-    CenterY = (ULONG)(HalfHeight +
-                      (ScreenHeight - HalfHeight) * INBV_CENTERMARK_VPOS);
-    TopHalf = (ULONG)(((ULONGLONG)S->Height * INBV_LOGO_TOP_WIDTH) / (2 * INBV_LOGO_WIDTH));
-    Lift = InbvGopScaleForDpi(INBV_LOGO_LIFT, FbInfo.Dpi);
-    S->Top = (CenterY > TopHalf + Lift) ? (CenterY - TopHalf - Lift) : 0;
-    if (S->Top + S->Height > ScreenHeight)
-        S->Top = ScreenHeight - S->Height;
-
-    {
-        VID_DISPLAY_INFO DisplayInfo;
-        ULONG LogoBottom;
-
-        InbvQueryDisplayInfo(&DisplayInfo);
-        if (DisplayInfo.PhysicalHeight && DisplayInfo.Height && DisplayInfo.Width &&
-            DisplayInfo.CharacterWidth && DisplayInfo.CharacterHeight < DisplayInfo.Height)
-        {
-            LogoBottom = (ULONG)(((ULONGLONG)(S->Top + S->Height) * DisplayInfo.Height) /
+        ULONG BarBottom = (ULONG)(((ULONGLONG)(Bar->Y + Bar->Height) * DisplayInfo.Height) /
                                  DisplayInfo.PhysicalHeight);
-            g_Status.Width = DisplayInfo.Width;
-            g_Status.CharWidth = DisplayInfo.CharacterWidth;
-            g_Status.Height = DisplayInfo.CharacterHeight;
-            g_Status.Top = (LogoBottom + DisplayInfo.Height) / 2 - DisplayInfo.CharacterHeight / 2;
-            if (g_Status.Top + g_Status.Height > DisplayInfo.Height)
-                g_Status.Top = DisplayInfo.Height - g_Status.Height;
+        g_Status.Width = DisplayInfo.Width;
+        g_Status.CharWidth = DisplayInfo.CharacterWidth;
+        g_Status.Height = DisplayInfo.CharacterHeight;
+        g_Status.Top = BarBottom + (DisplayInfo.Height - BarBottom) / 2;
+        if (g_Status.Top + g_Status.Height <= DisplayInfo.Height)
+        {
             g_Status.PixelTop = (ULONG)(((ULONGLONG)g_Status.Top * DisplayInfo.PhysicalHeight) /
                                         DisplayInfo.Height);
             g_Status.PixelHeight = (ULONG)(((ULONGLONG)g_Status.Height * DisplayInfo.PhysicalHeight) /
                                            DisplayInfo.Height);
             g_Status.PixelWidth = DisplayInfo.PhysicalWidth;
-            if (g_Status.PixelWidth && g_Status.PixelHeight)
+            if (g_Status.PixelWidth && g_Status.PixelHeight &&
+                g_Status.PixelWidth <= MAXULONG_PTR / g_Status.PixelHeight &&
+                g_Status.PixelWidth <= MAXULONG_PTR / sizeof(ULONG))
             {
                 g_Status.Coverage = ExAllocatePoolWithTag(NonPagedPool,
-                                                          (SIZE_T)g_Status.PixelWidth *
-                                                          g_Status.PixelHeight,
-                                                          INBV_LOGO_POOL_TAG);
+                    (SIZE_T)g_Status.PixelWidth * g_Status.PixelHeight, INBV_LOGO_POOL_TAG);
                 g_Status.Row = ExAllocatePoolWithTag(NonPagedPool,
-                                                     (SIZE_T)g_Status.PixelWidth * sizeof(ULONG),
-                                                     INBV_LOGO_POOL_TAG);
+                    (SIZE_T)g_Status.PixelWidth * sizeof(ULONG), INBV_LOGO_POOL_TAG);
                 if (!g_Status.Coverage || !g_Status.Row)
                     InbvGopStatusFree(g_Status.Coverage, g_Status.Row);
+            }
+            for (i = 0; i < RTL_NUMBER_OF(g_Status.Lut); ++i)
+            {
+                for (Root = 0; (Root + 1) * (Root + 1) <= i * 255; Root++);
+                if (i * 255 - Root * Root > Root)
+                    Root++;
+                g_Status.Lut[i] = InbvPackColor(FbInfo.RedMask, FbInfo.GreenMask,
+                    FbInfo.BlueMask, RedShift, GreenShift, BlueShift,
+                    RedMax, GreenMax, BlueMax, (UCHAR)(INBV_LOGO_RED * Root / 255),
+                    (UCHAR)(INBV_LOGO_GREEN * Root / 255), (UCHAR)(INBV_LOGO_BLUE * Root / 255));
             }
             g_Status.Ready = TRUE;
         }
     }
-
-    RedShift   = InbvMaskShift(FbInfo.RedMask);
-    GreenShift = InbvMaskShift(FbInfo.GreenMask);
-    BlueShift  = InbvMaskShift(FbInfo.BlueMask);
-    RedMax     = InbvMaskMax(FbInfo.RedMask   >> RedShift);
-    GreenMax   = InbvMaskMax(FbInfo.GreenMask >> GreenShift);
-    BlueMax    = InbvMaskMax(FbInfo.BlueMask  >> BlueShift);
-
-    for (i = 0; i < RTL_NUMBER_OF(S->Lut); ++i)
-    {
-        S->Lut[i] = InbvPackColor(FbInfo.RedMask, FbInfo.GreenMask, FbInfo.BlueMask,
-                                  RedShift, GreenShift, BlueShift,
-                                  RedMax, GreenMax, BlueMax,
-                                  (UCHAR)(INBV_LOGO_RED * i / 255),
-                                  (UCHAR)(INBV_LOGO_GREEN * i / 255),
-                                  (UCHAR)(INBV_LOGO_BLUE * i / 255));
-        for (Root = 0; (Root + 1) * (Root + 1) <= i * 255; Root++);
-        if (i * 255 - Root * Root > Root)
-            Root++;
-        g_Status.Lut[i] = InbvPackColor(FbInfo.RedMask, FbInfo.GreenMask, FbInfo.BlueMask,
-                                        RedShift, GreenShift, BlueShift,
-                                        RedMax, GreenMax, BlueMax,
-                                        (UCHAR)(INBV_LOGO_RED * Root / 255),
-                                        (UCHAR)(INBV_LOGO_GREEN * Root / 255),
-                                        (UCHAR)(INBV_LOGO_BLUE * Root / 255));
-    }
-
-    Increment = KeQueryTimeIncrement();
-    if (Increment == 0)
-        Increment = INBV_LOGO_DEFAULT_INCREMENT;
-
-    Frame100ns = (ULONG)INBV_LOGO_FRAME_MS * 10000;
-    Frame100ns = ((Frame100ns + Increment - 1) / Increment) * Increment;
-    if (Frame100ns == 0)
-        Frame100ns = Increment;
-
-    S->FrameInterval = Frame100ns;
-
-    S->Frame = ExAllocatePoolWithTag(NonPagedPool,
-                                     (SIZE_T)S->Width * S->Height * sizeof(ULONG),
-                                     INBV_LOGO_POOL_TAG);
-    if (!S->Frame)
-        return FALSE;
-
     return TRUE;
 }
 
 CODE_SEG("INIT")
 static VOID
 InbvGopLogoStart(
-    _In_ ULONG ScreenWidth,
-    _In_ ULONG ScreenHeight)
+    _In_ const INBV_STARTUP_RECT *Bar,
+    _In_ BOOLEAN Native)
 {
     HANDLE Thread;
     OBJECT_ATTRIBUTES ObjAttr;
@@ -721,12 +347,13 @@ InbvGopLogoStart(
     if (g_LogoReady)
         return;
 
-    if (!InbvGopLogoSetup(ScreenWidth, ScreenHeight))
+    if (!InbvGopLogoSetup(Bar, Native))
         return;
 
     KeInitializeEvent(&g_LogoStop, NotificationEvent, FALSE);
     KeInitializeEvent(&g_LogoDone, NotificationEvent, FALSE);
     g_LogoReady = TRUE;
+    InbvGopLogoBlit((ULONG)ReadNoFence(&g_LogoTarget));
 
     InitializeObjectAttributes(&ObjAttr, NULL, OBJ_KERNEL_HANDLE, NULL, NULL);
     if (NT_SUCCESS(PsCreateSystemThread(&Thread, 0, &ObjAttr, NULL, NULL,
@@ -737,6 +364,7 @@ InbvGopLogoStart(
     else
     {
         InbvGopLogoResetState();
+        InbvGopClearStatus();
         g_LogoReady = FALSE;
     }
 }
@@ -1177,7 +805,7 @@ BOOLEAN
 InbvGopDrawWordmark(
     _In_ ULONG ScreenWidth,
     _In_ ULONG ScreenHeight,
-    _In_opt_ const INBV_GOP_RECT *WordmarkRectOverride)
+    _In_ const INBV_GOP_RECT *WordmarkRectOverride)
 {
     PUCHAR Bitmap;
     PBITMAPINFOHEADER Header;
@@ -1212,15 +840,7 @@ InbvGopDrawWordmark(
     if (!InbvGopQueryInfo(&FbInfo))
         return FALSE;
 
-    if (WordmarkRectOverride)
-    {
-        WordmarkRect = *WordmarkRectOverride;
-    }
-    else
-    {
-        if (!InbvGopComputeWordmarkRect(ScreenWidth, ScreenHeight, FbInfo.Dpi, &WordmarkRect))
-            return FALSE;
-    }
+    WordmarkRect = *WordmarkRectOverride;
 
     DstWidth = WordmarkRect.Width;
     DstHeight = WordmarkRect.Height;
@@ -1336,46 +956,57 @@ InbvGopDrawWordmark(
 }
 
 CODE_SEG("INIT")
+VOID
+NTAPI
+InbvStartLegacyProgress(ULONG Width, ULONG Height, ULONG LogoBottom)
+{
+    INBV_STARTUP_RECT Bar;
+
+    if (Height < 16 || Width < 4 || LogoBottom >= Height)
+        return;
+    Bar.Width = max(Width / 5, 1UL);
+    Bar.Height = max(Height / 100, 2UL);
+    Bar.X = (Width - Bar.Width) / 2;
+    Bar.Y = LogoBottom + max(Height / 25, 2UL);
+    if (Bar.Y > Height || Bar.Height > Height - Bar.Y)
+        return;
+    InbvGopLogoStart(&Bar, FALSE);
+}
+
+CODE_SEG("INIT")
 BOOLEAN
 NTAPI
 InbvGopHandleBootBitmap(VOID)
 {
     LOADER_PARAMETER_FRAMEBUFFER FbInfo;
     VID_DISPLAY_INFO DisplayInfo;
+    PBITMAPINFOHEADER Header;
+    INBV_STARTUP_RECT Logo, Bar;
     ULONG Width, Height;
-    BOOLEAN WordmarkDrawn;
 
-    if (!InbvGopQueryInfo(&FbInfo))
+    if (!InbvGopQueryInfo(&FbInfo) || !InbvQueryDisplayInfo(&DisplayInfo))
         return FALSE;
 
-    /* Native 32-bit blits use physical dimensions after rotation. */
-    InbvQueryDisplayInfo(&DisplayInfo);
     Width = DisplayInfo.PhysicalWidth;
     Height = DisplayInfo.PhysicalHeight;
-    if ((Width == 0) || (Height == 0))
+    Header = (PBITMAPINFOHEADER)InbvGetResourceAddress(IDB_GOP_LOGO);
+    if (!InbvGopValidateWordmarkHeader(Header))
         return FALSE;
 
+    if (!InbvStartupLayout(Width, Height,
+            InbvGopScaleForDpi((ULONG)Header->biWidth, FbInfo.Dpi),
+            InbvGopScaleForDpi((ULONG)(Header->biHeight < 0 ?
+                -Header->biHeight : Header->biHeight), FbInfo.Dpi),
+            &Logo, &Bar))
+        return FALSE;
+
+    InbvResetDisplay();
+    InbvSolidColorFill(0, 0, DisplayInfo.Width - 1, DisplayInfo.Height - 1, BV_COLOR_BLACK);
+    if (!InbvGopDrawWordmark(Width, Height, &Logo))
+        return FALSE;
     InbvSetTextColor(BV_COLOR_WHITE);
     InbvInstallDisplayStringFilter(InbvGopDisplayFilter);
-
-    WordmarkDrawn = InbvGopDrawWordmark(Width, Height, NULL);
-    InbvGopLogoStart(Width, Height);
-
-    if (!WordmarkDrawn)
-    {
-        static const CHAR LoadingMsg[] = "OS 8";
-        ULONG CharW;
-        ULONG msgPx;
-        ULONG x;
-        ULONG y;
-
-        CharW = DisplayInfo.CharacterWidth ? DisplayInfo.CharacterWidth : 8;
-        msgPx = (ULONG)(sizeof(LoadingMsg) - 1) * CharW;
-        x = (DisplayInfo.Width > msgPx) ? ((DisplayInfo.Width - msgPx) / 2) : 0;
-        y = (ULONG)(DisplayInfo.Height * INBV_WORDMARK_TOP_VPOS + 0.5f);
-        VidDisplayStringXY(LoadingMsg, x, y, TRUE);
-    }
-
+    InbvGopLogoStart(&Bar, TRUE);
     InbvEnableDisplayString(FALSE);
     return TRUE;
 }

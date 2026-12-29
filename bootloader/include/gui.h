@@ -221,6 +221,9 @@ GuiInitialize(VOID);
 VOID
 GuiShowFirmwareLogo(VOID);
 
+VOID
+BootUiShowStartupLogo(ULONG Progress, PCSTR Text);
+
 BOOLEAN
 UiDisplayMenu(
     IN PCSTR MenuHeader,
