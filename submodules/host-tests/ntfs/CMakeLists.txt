@@ -151,3 +151,25 @@ host_c_test(NAME ntfs.overwrite_break_fixture SOURCE t_overwrite_break.c DEFINES
 host_c_test(NAME ntfs.read_position SOURCE t_read_position.c COMPONENT ntoskrnl)
 
 host_c_test(NAME ntfs.rename_opens SOURCE t_rename_opens.c COMPONENT ntfs LIBS pthread)
+
+host_extract(${CMAKE_CURRENT_BINARY_DIR}/ntfs_bitmap_scan.inc
+             SOURCE ${REACTOS_HOST_SOURCE_ROOT}/sdk/lib/fslib/ntfslib_new/src/volume/metadata/bitmap.cpp
+             FUNCTIONS NtfsFirstSetBit NtfsLeadingZeros NtfsBitmapWord NtfsFindContiguousBitmapRun NtfsFindNextBitmapRun
+                       FindContiguousFreeClusters AppendFreeClustersFromRange)
+add_executable(ntfs_bitmap_scan t_bitmap_scan.cpp ${CMAKE_CURRENT_BINARY_DIR}/ntfs_bitmap_scan.inc
+               ${REACTOS_HOST_SOURCE_ROOT}/sdk/lib/rtl/bitmap.c)
+target_include_directories(ntfs_bitmap_scan PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ../rtl/bitmap)
+target_compile_features(ntfs_bitmap_scan PRIVATE c_std_11 cxx_std_11)
+target_compile_options(ntfs_bitmap_scan PRIVATE -O2 -Wall -Wextra -Werror
+                       $<$<COMPILE_LANGUAGE:C>:-Wno-unused-value> $<$<COMPILE_LANGUAGE:C>:-UNDEBUG>)
+add_test(NAME ntfs.bitmap_scan COMMAND ntfs_bitmap_scan)
+host_extract(${CMAKE_CURRENT_BINARY_DIR}/ntfs_bitmap_portable.inc
+             SOURCE ${REACTOS_HOST_SOURCE_ROOT}/sdk/lib/fslib/ntfslib_new/include/internal/ntfslib_new_internal.h
+             FUNCTIONS RtlInitializeBitMap)
+add_executable(ntfs_bitmap_scan_portable t_bitmap_scan.cpp ${CMAKE_CURRENT_BINARY_DIR}/ntfs_bitmap_scan.inc
+               ${CMAKE_CURRENT_BINARY_DIR}/ntfs_bitmap_portable.inc)
+target_include_directories(ntfs_bitmap_scan_portable PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+target_compile_definitions(ntfs_bitmap_scan_portable PRIVATE NTFS_BITMAP_PORTABLE)
+target_compile_features(ntfs_bitmap_scan_portable PRIVATE cxx_std_11)
+target_compile_options(ntfs_bitmap_scan_portable PRIVATE -O2 -Wall -Wextra -Werror)
+add_test(NAME ntfs.bitmap_scan_portable COMMAND ntfs_bitmap_scan_portable)

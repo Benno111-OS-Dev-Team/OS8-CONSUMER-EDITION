@@ -149,3 +149,12 @@ add_executable(explorer_os_shell_layout t_os_shell_layout.c)
 target_include_directories(explorer_os_shell_layout PRIVATE "${REACTOS_HOST_SOURCE_ROOT}/sdk/include")
 target_compile_options(explorer_os_shell_layout PRIVATE -Wall -Wextra -Werror)
 add_test(NAME explorer.os_shell_layout COMMAND explorer_os_shell_layout)
+
+host_extract(${CMAKE_CURRENT_BINARY_DIR}/sidebar_palette.inc
+             SOURCE ${REACTOS_HOST_SOURCE_ROOT}/dll/win32/shell32/shelldesktop/sidebar.cpp
+             FUNCTIONS RefreshPalette Fill)
+add_executable(explorer_sidebar_palette t_sidebar_palette.cpp ${CMAKE_CURRENT_BINARY_DIR}/sidebar_palette.inc)
+target_include_directories(explorer_sidebar_palette PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+target_compile_features(explorer_sidebar_palette PRIVATE cxx_std_11)
+target_compile_options(explorer_sidebar_palette PRIVATE -Wall -Wextra -Werror -Wno-missing-field-initializers)
+add_test(NAME explorer.sidebar_palette COMMAND explorer_sidebar_palette)

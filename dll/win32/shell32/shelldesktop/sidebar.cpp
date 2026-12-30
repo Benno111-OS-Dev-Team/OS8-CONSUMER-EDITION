@@ -56,6 +56,9 @@ struct SIDEBAR_STATE
     HFONT Font;
     UINT Dpi;
     INT Scroll, Content, Wheel;
+    OSSHELL_LAYOUT_STAMP Layout;
+    COLORREF Colors[8];
+    HBRUSH Brushes[8];
 };
 
 static INT
@@ -77,8 +80,8 @@ GetPath(const SIDEBAR_ITEM &Item, PWSTR Path)
     return GetFileAttributesW(Path) != INVALID_FILE_ATTRIBUTES;
 }
 
-static COLORREF
-Palette(INT Index)
+static BOOL
+RefreshPalette(SIDEBAR_STATE *State)
 {
     static const COLORREF Colors[] = {
         RGB(22, 33, 48), RGB(29, 43, 60), RGB(34, 50, 70), RGB(47, 71, 98),
@@ -89,21 +92,38 @@ Palette(INT Index)
         COLOR_WINDOWTEXT, COLOR_WINDOWTEXT, COLOR_HIGHLIGHT, COLOR_WINDOWTEXT
     };
     HIGHCONTRASTW Contrast = { sizeof(Contrast) };
-
-    if (SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(Contrast), &Contrast, 0) &&
-        (Contrast.dwFlags & HCF_HIGHCONTRASTON))
-        return GetSysColor(SystemColors[Index]);
-    return Colors[Index];
+    BOOL HighContrast = SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(Contrast), &Contrast, 0) &&
+                        (Contrast.dwFlags & HCF_HIGHCONTRASTON);
+    BOOL Changed = FALSE;
+    for (UINT Index = 0; Index < _countof(Colors); ++Index)
+    {
+        COLORREF Color = HighContrast ? GetSysColor(SystemColors[Index]) : Colors[Index];
+        if (State->Brushes[Index] && State->Colors[Index] == Color)
+            continue;
+        if (State->Brushes[Index])
+            DeleteObject(State->Brushes[Index]);
+        State->Colors[Index] = Color;
+        State->Brushes[Index] = CreateSolidBrush(Color);
+        Changed = TRUE;
+    }
+    return Changed;
 }
 
 static VOID
-Fill(HDC Dc, const RECT &Rect, COLORREF Color)
+Fill(const SIDEBAR_STATE *State, HDC Dc, const RECT &Rect, UINT Index)
 {
-    HBRUSH Brush = CreateSolidBrush(Color);
-    if (Brush)
+    if (State->Brushes[Index])
     {
-        FillRect(Dc, &Rect, Brush);
-        DeleteObject(Brush);
+        FillRect(Dc, &Rect, State->Brushes[Index]);
+    }
+    else
+    {
+        HBRUSH Brush = CreateSolidBrush(State->Colors[Index]);
+        if (Brush)
+        {
+            FillRect(Dc, &Rect, Brush);
+            DeleteObject(Brush);
+        }
     }
 }
 
@@ -135,6 +155,8 @@ UpdateControls(HWND Window, SIDEBAR_STATE *State)
     for (UINT Group = 0; Group < _countof(Groups); ++Group)
         State->Content += GroupHeight(State, Group) + Scale(State, 9);
     State->Scroll = OsShellSidebarScroll(State->Scroll, State->Content, Client.bottom);
+    if (!OsShellSidebarLayoutChanged(&State->Layout, Client.right, Client.bottom, State->Scroll, State->Dpi))
+        return;
     Info.nMax = State->Content - 1;
     Info.nPage = Client.bottom;
     Info.nPos = State->Scroll;
@@ -183,20 +205,20 @@ DrawSidebar(HWND Window, const SIDEBAR_STATE *State)
     HDC Dc = BeginPaint(Window, &Paint);
     RECT Rect;
     GetClientRect(Window, &Rect);
-    Fill(Dc, Rect, Palette(0));
+    Fill(State, Dc, Rect, 0);
     RECT Edge = {0, 0, Scale(State, 1), Rect.bottom};
-    Fill(Dc, Edge, Palette(7));
+    Fill(State, Dc, Edge, 7);
     HFONT Old = State->Font ? (HFONT)SelectObject(Dc, State->Font) : NULL;
     INT Left = Scale(State, 8), Right = Rect.right - Left, Y = -State->Scroll;
     RECT Header = {Left, Y, Right, Y + Scale(State, 48)};
-    Text(Dc, L"Sidebar Widgets", Header, Palette(4), DT_SINGLELINE | DT_VCENTER);
+    Text(Dc, L"Sidebar Widgets", Header, State->Colors[4], DT_SINGLELINE | DT_VCENTER);
     Y += Scale(State, 48);
     for (UINT Group = 0; Group < _countof(Groups); ++Group)
     {
         RECT Card = {Left, Y, Right, Y + GroupHeight(State, Group)};
-        Fill(Dc, Card, Palette(1));
+        Fill(State, Dc, Card, 1);
         RECT Caption = {Left + Scale(State, 7), Y, Right - Scale(State, 4), Y + Scale(State, 26)};
-        Text(Dc, Groups[Group].Label, Caption, Palette(5), DT_SINGLELINE | DT_VCENTER);
+        Text(Dc, Groups[Group].Label, Caption, State->Colors[5], DT_SINGLELINE | DT_VCENTER);
         Y += GroupHeight(State, Group) + Scale(State, 9);
     }
     if (Old)
@@ -212,11 +234,11 @@ DrawItem(const SIDEBAR_STATE *State, const DRAWITEMSTRUCT *Draw)
         return;
     RECT Rect = Draw->rcItem;
     BOOL Active = Draw->itemState & (ODS_SELECTED | ODS_HOTLIGHT);
-    COLORREF Ink = Palette((Draw->itemState & ODS_DISABLED) ? 5 : 4);
-    Fill(Draw->hDC, Rect, Palette(Active ? 3 : 2));
+    COLORREF Ink = State->Colors[(Draw->itemState & ODS_DISABLED) ? 5 : 4];
+    Fill(State, Draw->hDC, Rect, Active ? 3 : 2);
     RECT Accent = Rect;
     Accent.right = Accent.left + Scale(State, 2);
-    Fill(Draw->hDC, Accent, Palette(6));
+    Fill(State, Draw->hDC, Accent, 6);
     INT IconSize = Scale(State, 16);
     INT X = Rect.left + Scale(State, 5);
     INT Y = Rect.top + (Rect.bottom - Rect.top - IconSize) / 2;
@@ -260,6 +282,7 @@ SidebarProc(HWND Window, UINT Message, WPARAM wParam, LPARAM lParam)
             SetWindowLongPtrW(Window, GWLP_USERDATA, (LONG_PTR)State);
             return TRUE;
         case WM_CREATE:
+            RefreshPalette(State);
             for (UINT Index = 0; Index < _countof(Items); ++Index)
             {
                 WCHAR Path[MAX_PATH];
@@ -279,6 +302,11 @@ SidebarProc(HWND Window, UINT Message, WPARAM wParam, LPARAM lParam)
         case WM_SIZE:
             if (State && State->Dpi)
                 UpdateControls(Window, State);
+            return 0;
+        case WM_SYSCOLORCHANGE:
+        case WM_SETTINGCHANGE:
+            if (State && RefreshPalette(State))
+                RedrawWindow(Window, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
             return 0;
         case WM_ERASEBKGND:
             return 1;
@@ -337,6 +365,9 @@ SidebarProc(HWND Window, UINT Message, WPARAM wParam, LPARAM lParam)
                     if (State->Icons[Index])
                         DestroyIcon(State->Icons[Index]);
                 }
+                for (UINT Index = 0; Index < _countof(State->Brushes); ++Index)
+                    if (State->Brushes[Index])
+                        DeleteObject(State->Brushes[Index]);
                 if (State->Font)
                     DeleteObject(State->Font);
                 HeapFree(GetProcessHeap(), 0, State);
@@ -395,7 +426,15 @@ DesktopSidebarPosition(HWND Sidebar, const RECT *Bounds, UINT Dpi)
     SIDEBAR_STATE *State = (SIDEBAR_STATE *)GetWindowLongPtrW(Sidebar, GWLP_USERDATA);
     if (!State)
         return;
+    RECT Actual;
+    BOOL DpiChanged = State->Dpi != Dpi || !State->Font;
     SetDpi(Sidebar, State, Dpi);
+    if (!DpiChanged && IsWindowVisible(Sidebar) && GetWindowRect(Sidebar, &Actual))
+    {
+        MapWindowPoints(NULL, GetParent(Sidebar), (POINT *)&Actual, 2);
+        if (EqualRect(&Actual, Bounds) && GetWindow(Sidebar, GW_HWNDPREV) == NULL)
+            return;
+    }
     SetWindowPos(Sidebar, HWND_TOP, Bounds->left, Bounds->top, Bounds->right - Bounds->left,
                  Bounds->bottom - Bounds->top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
     RedrawWindow(Sidebar, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);

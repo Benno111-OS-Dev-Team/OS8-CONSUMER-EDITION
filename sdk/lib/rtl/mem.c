@@ -38,9 +38,27 @@ RtlCompareMemory(IN const VOID *Source1,
                  IN const VOID *Source2,
                  IN SIZE_T Length)
 {
-    SIZE_T i;
-    for (i = 0; (i < Length) && (((PUCHAR)Source1)[i] == ((PUCHAR)Source2)[i]); i++)
-        ;
+    const UCHAR *Left = (const UCHAR *)Source1;
+    const UCHAR *Right = (const UCHAR *)Source2;
+    SIZE_T i = 0;
+
+    while (Length - i >= sizeof(ULONG_PTR))
+    {
+        ULONG_PTR LeftWord, RightWord;
+#if defined(__GNUC__) || defined(__clang__)
+        __builtin_memcpy(&LeftWord, Left + i, sizeof(LeftWord));
+        __builtin_memcpy(&RightWord, Right + i, sizeof(RightWord));
+#else
+        RtlCopyMemory(&LeftWord, Left + i, sizeof(LeftWord));
+        RtlCopyMemory(&RightWord, Right + i, sizeof(RightWord));
+#endif
+        if (LeftWord != RightWord)
+            break;
+        i += sizeof(ULONG_PTR);
+    }
+
+    while (i < Length && Left[i] == Right[i])
+        i++;
 
     return i;
 }

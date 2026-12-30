@@ -65,3 +65,8 @@ string(SUBSTRING "${implementation}" ${first} ${length} implementation)
 configure_file(writeback_scan.c.in writeback_scan.c @ONLY)
 add_executable(cc_writeback_scan "${CMAKE_CURRENT_BINARY_DIR}/writeback_scan.c")
 add_test(NAME cc.writeback_scan COMMAND cc_writeback_scan)
+
+add_executable(cc_dirty_bits host/t_dirty_bits.c)
+target_include_directories(cc_dirty_bits PRIVATE ${MMCC_KERNEL_ROOT}/..)
+target_compile_options(cc_dirty_bits PRIVATE -O2 -Wall -Wextra -Werror)
+add_test(NAME cc.dirty_bits COMMAND cc_dirty_bits)

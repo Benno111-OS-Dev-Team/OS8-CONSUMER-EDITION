@@ -1999,7 +1999,7 @@ LRESULT CDesktopBrowser::OnSettingChange(UINT uMsg, WPARAM wParam, LPARAM lParam
     if (uMsg == WM_SETTINGCHANGE && wParam == SPI_SETDESKWALLPAPER)
         ScheduleSlideshow();
     if (m_hWndSidebar)
-        ::RedrawWindow(m_hWndSidebar, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+        ::SendMessageW(m_hWndSidebar, uMsg, wParam, lParam);
 
     if (m_hWndShellView)
     {

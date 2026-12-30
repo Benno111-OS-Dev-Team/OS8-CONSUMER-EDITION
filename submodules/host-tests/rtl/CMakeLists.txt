@@ -133,3 +133,20 @@ add_test(NAME rtl_sidhash COMMAND rtl_sidhash)
 set_tests_properties(rtl_sidhash PROPERTIES TIMEOUT 20)
 
 host_c_test(NAME rtl.unicode_string_printfex SOURCE t_unicode_string_printfex.c TIMEOUT 20)
+
+foreach(bits 32 64)
+    add_executable(rtl_bitmap_bulk_${bits} t_bitmap_bulk.c)
+    target_include_directories(rtl_bitmap_bulk_${bits} PRIVATE bitmap ${REACTOS_HOST_SOURCE_ROOT})
+    target_compile_options(rtl_bitmap_bulk_${bits} PRIVATE -O2 -Wall -Wextra -Werror -Wno-unused-value)
+    if(bits EQUAL 64)
+        target_compile_definitions(rtl_bitmap_bulk_${bits} PRIVATE USE_RTL_BITMAP64)
+    endif()
+    add_test(NAME rtl.bitmap_bulk_${bits} COMMAND rtl_bitmap_bulk_${bits})
+endforeach()
+
+host_extract(${CMAKE_CURRENT_BINARY_DIR}/compare_memory.inc
+             SOURCE ${REACTOS_HOST_SOURCE_ROOT}/sdk/lib/rtl/mem.c FUNCTIONS RtlCompareMemory)
+add_executable(rtl_compare_memory t_compare_memory.c ${CMAKE_CURRENT_BINARY_DIR}/compare_memory.inc)
+target_include_directories(rtl_compare_memory PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+target_compile_options(rtl_compare_memory PRIVATE -O2 -ffreestanding -Wall -Wextra -Werror)
+add_test(NAME rtl.compare_memory COMMAND rtl_compare_memory)

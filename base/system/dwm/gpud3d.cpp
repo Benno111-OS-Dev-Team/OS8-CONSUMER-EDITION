@@ -43,6 +43,7 @@
 #include "gpublurdamage.h"
 #include "outputchain.h"
 #include "gpuscenecache.h"
+#include "viewprune.h"
 #include "gpuquery.h"
 #include "visualtree.h"
 
@@ -3646,12 +3647,14 @@ DwmD3dScene(const DWM_WIN *Windows, ULONG Count, const RECTL *BlurRects,
     DWM_GPU_SCENE_SPACE Space = {OriginX, OriginY, State.Width, State.Height, BlurRadius, *ShadowMargins};
     DwmGpuCacheScene(&State.Scene, Windows, Count, BlurRects, BlurRectCount, &Space, RefreshBackdrop, State.LowerChanges);
     State.SceneCurrent = TRUE;
+    DWM_FRAME_INDEX FrameIndex;
+    DwmFrameIndexInit(&FrameIndex, Windows, Count);
     PruneClientSources(Windows, Count);
     for (ULONG Index = 0; Index < ARRAYSIZE(State.Surfaces); ++Index)
     {
         Surface *Slot = &State.Surfaces[Index];
         if ((Slot->Image.Resource != NULL || Slot->SharedSource != NULL) &&
-            !DwmGpuSceneHasSurface(Windows, Count, Slot->SurfaceId, Slot->Client))
+            !DwmFrameIndexHasSurface(&FrameIndex, Slot->SurfaceId, Slot->Client))
         {
             Slot->Reset();
             ZeroMemory(Slot, sizeof(*Slot));
@@ -3661,7 +3664,7 @@ DwmD3dScene(const DWM_WIN *Windows, ULONG Count, const RECTL *BlurRects,
     {
         BlurTarget *Target = &State.Blurs[Index];
         ULONG Changes = DWM_GPU_LOWER_UNKNOWN;
-        if (!DwmGpuSceneHasSurface(Windows, Count, Target->Owner.SurfaceId, FALSE))
+        if (!DwmFrameIndexHasSurface(&FrameIndex, Target->Owner.SurfaceId, FALSE))
         {
             Target->Reset();
             ZeroMemory(Target, sizeof(*Target));
@@ -3670,15 +3673,12 @@ DwmD3dScene(const DWM_WIN *Windows, ULONG Count, const RECTL *BlurRects,
         /* A result stays exact while nothing below its owner changes, also
          * across frames that do not draw the owner. Begin numbers this
          * frame next. */
-        for (ULONG Owner = 0; Target->Valid && Target->ValidFrame == State.Frame && Owner < Count; ++Owner)
+        if (Target->Valid && Target->ValidFrame == State.Frame)
         {
-            if (Windows[Owner].SurfaceId == Target->Owner.SurfaceId &&
-                Windows[Owner].Generation == Target->Owner.Generation)
-            {
-                if (Windows[Owner].AnimFlags == 0)
-                    Changes = State.LowerChanges[Owner];
-                break;
-            }
+            ULONG Owner = DwmFrameIndexFind(&FrameIndex, Target->Owner.SurfaceId, Target->Owner.Generation,
+                                            DWM_FRAME_MATCH_GENERATION);
+            if (Owner != DWM_MAX_WINDOWS && Windows[Owner].AnimFlags == 0)
+                Changes = State.LowerChanges[Owner];
         }
         if (Changes == 0 || (Changes != DWM_GPU_LOWER_UNKNOWN && Target->Call == 0))
         {

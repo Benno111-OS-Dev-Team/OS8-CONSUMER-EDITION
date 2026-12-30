@@ -316,6 +316,131 @@ Done:
     return Status;
 }
 
+static inline ULONG
+NtfsFirstSetBit(ULONG Value)
+{
+#if defined(__GNUC__) || defined(__clang__)
+    return (ULONG)__builtin_ctz(Value);
+#else
+    return (ULONG)RtlFindLeastSignificantBit(Value);
+#endif
+}
+
+static inline ULONG
+NtfsLeadingZeros(ULONG Value)
+{
+#if defined(__GNUC__) || defined(__clang__)
+    return (ULONG)__builtin_clz(Value);
+#else
+    return 31 - (ULONG)RtlFindMostSignificantBit(Value);
+#endif
+}
+
+static inline ULONG
+NtfsBitmapWord(PRTL_BITMAP Bitmap, ULONG Index)
+{
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+    const UCHAR *Bytes = (const UCHAR *)Bitmap->Buffer + (Index / 32) * 4;
+    return (ULONG)Bytes[0] | ((ULONG)Bytes[1] << 8) | ((ULONG)Bytes[2] << 16) | ((ULONG)Bytes[3] << 24);
+#else
+    return Bitmap->Buffer[Index / 32];
+#endif
+}
+
+static bool
+NtfsFindContiguousBitmapRun(PRTL_BITMAP Bitmap, ULONG From, ULONGLONG ChunkStart,
+                            ULONG Wanted, PULONG Streak, PULONGLONG FoundLCN)
+{
+    while (From < Bitmap->SizeOfBitMap)
+    {
+        ULONG Shift = From & 31;
+        ULONG Width = min(32u - Shift, Bitmap->SizeOfBitMap - From);
+        ULONG Clear = ~NtfsBitmapWord(Bitmap, From) >> Shift;
+        if (Width < 32)
+            Clear &= (1u << Width) - 1;
+
+        if (Clear == 0)
+        {
+            *Streak = 0;
+            From += Width;
+            continue;
+        }
+
+        ULONG Prefix = Clear == (ULONG)~(ULONG)0 ? 32 : NtfsFirstSetBit(~Clear);
+        if (Prefix >= Wanted - *Streak)
+        {
+            *FoundLCN = ChunkStart + From - *Streak;
+            return true;
+        }
+        if (Prefix == Width)
+        {
+            *Streak += Width;
+            From += Width;
+            continue;
+        }
+
+        if (Wanted <= Width)
+        {
+            ULONG Candidates = Clear, Covered = 1;
+            while (Covered <= Wanted / 2 && Candidates)
+            {
+                Candidates &= Candidates >> Covered;
+                Covered *= 2;
+            }
+            if (Candidates && Covered < Wanted)
+                Candidates &= Candidates >> (Wanted - Covered);
+            if (Candidates)
+            {
+                *FoundLCN = ChunkStart + From + NtfsFirstSetBit(Candidates);
+                return true;
+            }
+        }
+
+        *Streak = NtfsLeadingZeros(~(Clear << (32 - Width)));
+        From += Width;
+    }
+    return false;
+}
+
+static ULONG
+NtfsFindNextBitmapRun(PRTL_BITMAP Bitmap, ULONG From, ULONG MaximumLength, PULONG RunStart)
+{
+    ULONG Size = Bitmap->SizeOfBitMap;
+    while (From < Size)
+    {
+        ULONG Shift = From & 31;
+        ULONG Width = min(32u - Shift, Size - From);
+        ULONG Clear = ~NtfsBitmapWord(Bitmap, From) >> Shift;
+        if (Clear)
+        {
+            ULONG Offset = NtfsFirstSetBit(Clear);
+            if (Offset < Width)
+            {
+                From += Offset;
+                break;
+            }
+        }
+        From += Width;
+    }
+
+    *RunStart = From;
+    ULONG End = From + min(MaximumLength, Size - From);
+    while (From < End)
+    {
+        ULONG Shift = From & 31;
+        ULONG Width = min(32u - Shift, End - From);
+        ULONG Set = NtfsBitmapWord(Bitmap, From) >> Shift;
+        if (Set)
+        {
+            From += min(NtfsFirstSetBit(Set), Width);
+            break;
+        }
+        From += Width;
+    }
+
+    return From - *RunStart;
+}
+
 static NTSTATUS
 FindContiguousFreeClusters(
     _In_ PVolume DiskVolume,
@@ -328,9 +453,11 @@ FindContiguousFreeClusters(
 {
     PUCHAR Buffer;
     ULONGLONG Cluster = StartCluster;
-    ULONGLONG StreakStart = 0;
     ULONG StreakLength = 0;
     NTSTATUS Status = STATUS_NOT_FOUND;
+
+    if (ClusterCount == 0)
+        return STATUS_NOT_FOUND;
 
     Buffer = AcquireBitmapWorkBuffer(DiskVolume);
     if (!Buffer)
@@ -358,30 +485,16 @@ FindContiguousFreeClusters(
         if (!NT_SUCCESS(Status))
             goto Done;
 
-        while (Cluster < ChunkClusterEnd)
+        ULONGLONG ChunkStart = ChunkByteOffset << 3;
+        RTL_BITMAP Bitmap;
+        ULONG From = (ULONG)(Cluster - ChunkStart);
+        RtlInitializeBitMap(&Bitmap, (PULONG)Buffer, (ULONG)(ChunkClusterEnd - ChunkStart));
+        if (NtfsFindContiguousBitmapRun(&Bitmap, From, ChunkStart, ClusterCount, &StreakLength, FoundLCN))
         {
-            ULONG RelativeByte =
-                (ULONG)((Cluster >> 3) - ChunkByteOffset);
-            UCHAR Mask = (UCHAR)(1u << (Cluster & 7));
-
-            if (!(Buffer[RelativeByte] & Mask))
-            {
-                if (StreakLength == 0)
-                    StreakStart = Cluster;
-                StreakLength++;
-                if (StreakLength == ClusterCount)
-                {
-                    *FoundLCN = StreakStart;
-                    Status = STATUS_SUCCESS;
-                    goto Done;
-                }
-            }
-            else
-            {
-                StreakLength = 0;
-            }
-            Cluster++;
+            Status = STATUS_SUCCESS;
+            goto Done;
         }
+        Cluster = ChunkClusterEnd;
     }
 
     Status = STATUS_NOT_FOUND;
@@ -434,50 +547,52 @@ AppendFreeClustersFromRange(
         if (!NT_SUCCESS(Status))
             goto Done;
 
-        while (Cluster < ChunkClusterEnd &&
-               *ClustersNeeded != 0)
+        ULONGLONG ChunkStart = ChunkByteOffset << 3;
+        RTL_BITMAP Bitmap;
+        ULONG From = (ULONG)(Cluster - ChunkStart);
+        RtlInitializeBitMap(&Bitmap, (PULONG)Buffer, (ULONG)(ChunkClusterEnd - ChunkStart));
+        while (From < Bitmap.SizeOfBitMap && *ClustersNeeded != 0)
         {
-            ULONG RelativeByte =
-                (ULONG)((Cluster >> 3) - ChunkByteOffset);
-            UCHAR Mask = (UCHAR)(1u << (Cluster & 7));
+            ULONG RunStart;
+            ULONG RunLength = NtfsFindNextBitmapRun(&Bitmap, From, *ClustersNeeded, &RunStart);
+            if (RunLength == 0)
+                break;
+            Cluster = ChunkStart + RunStart;
 
-            if (!(Buffer[RelativeByte] & Mask))
+            if (*Tail && (*Tail)->LCN + (*Tail)->Length == Cluster)
             {
-                if (*Tail &&
-                    (*Tail)->LCN + (*Tail)->Length == Cluster)
-                {
-                    (*Tail)->Length++;
-                }
-                else
-                {
-                    PDataRun Run;
-
-                    if (*RunCount == MaxRuns)
-                    {
-                        Status = STATUS_BUFFER_TOO_SMALL;
-                        goto Done;
-                    }
-                    Run = new(PagedPool, TAG_DATA_RUN) DataRun();
-                    if (!Run)
-                    {
-                        Status = STATUS_INSUFFICIENT_RESOURCES;
-                        goto Done;
-                    }
-                    Run->NextRun = NULL;
-                    Run->LCN = Cluster;
-                    Run->Length = 1;
-                    Run->IsSparse = FALSE;
-                    if (*Tail)
-                        (*Tail)->NextRun = Run;
-                    else
-                        *Head = Run;
-                    *Tail = Run;
-                    (*RunCount)++;
-                }
-                (*ClustersNeeded)--;
+                (*Tail)->Length += RunLength;
             }
-            Cluster++;
+            else
+            {
+                PDataRun Run;
+
+                if (*RunCount == MaxRuns)
+                {
+                    Status = STATUS_BUFFER_TOO_SMALL;
+                    goto Done;
+                }
+                Run = new(PagedPool, TAG_DATA_RUN) DataRun();
+                if (!Run)
+                {
+                    Status = STATUS_INSUFFICIENT_RESOURCES;
+                    goto Done;
+                }
+                Run->NextRun = NULL;
+                Run->LCN = Cluster;
+                Run->Length = RunLength;
+                Run->IsSparse = FALSE;
+                if (*Tail)
+                    (*Tail)->NextRun = Run;
+                else
+                    *Head = Run;
+                *Tail = Run;
+                (*RunCount)++;
+            }
+            *ClustersNeeded -= RunLength;
+            From = RunStart + RunLength;
         }
+        Cluster = ChunkClusterEnd;
     }
 
 Done:

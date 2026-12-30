@@ -20,3 +20,7 @@ host_c_test(NAME composition.scanout_frames SOURCE t_scanout_frames.c COMPONENT 
 host_c_test(NAME composition.view_prune SOURCE t_view_prune.c COMPONENT dwmcore DEFINES _WINSOCKAPI_ _WINSOCK2API_ LIBS m)
 host_c_test(NAME composition.flip_observer SOURCE t_flip_observer.c COMPONENT win32k
             INCLUDES ${REACTOS_HOST_SOURCE_ROOT}/sdk/include/dxsdk ${REACTOS_BINARY_DIR}/sdk/include/dxsdk)
+add_executable(composition_frame_index t_frame_index.c)
+target_include_directories(composition_frame_index PRIVATE ${REACTOS_HOST_SOURCE_ROOT})
+target_compile_options(composition_frame_index PRIVATE -O2 -Wall -Wextra -Werror)
+add_test(NAME composition.frame_index COMMAND composition_frame_index)

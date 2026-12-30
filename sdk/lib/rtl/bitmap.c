@@ -472,6 +472,17 @@ RtlAreBitsSet(
     return RtlpGetLengthOfRunSet(BitMapHeader, StartingIndex, Length) >= Length;
 }
 
+static __inline
+BITMAP_INDEX
+RtlpCountBits(BITMAP_BUFFER Value)
+{
+    const BITMAP_BUFFER Ones = ~(BITMAP_BUFFER)0;
+    Value -= (Value >> 1) & (Ones / 3);
+    Value = (Value & (Ones / 5)) + ((Value >> 2) & (Ones / 5));
+    Value = (Value + (Value >> 4)) & (Ones / 17);
+    return (Value * (Ones / 255)) >> (_BITCOUNT - 8);
+}
+
 BITMAP_INDEX
 NTAPI
 RtlNumberOfSetBits(
@@ -484,10 +495,18 @@ RtlNumberOfSetBits(
     Byte = (PUCHAR)BitMapHeader->Buffer;
     MaxByte = Byte + BitMapHeader->SizeOfBitMap / 8;
 
-    while (Byte < MaxByte)
+#ifdef USE_RTL_BITMAP64
     {
-        BitCount += BitCountTable[*Byte++];
+        PBITMAP_BUFFER Word = BitMapHeader->Buffer;
+        BITMAP_INDEX Words = BitMapHeader->SizeOfBitMap / _BITCOUNT;
+        while (Words--)
+            BitCount += RtlpCountBits(*Word++);
+        Byte = (PUCHAR)Word;
     }
+#endif
+
+    while (Byte < MaxByte)
+        BitCount += BitCountTable[*Byte++];
 
     if (BitMapHeader->SizeOfBitMap & 7)
     {
@@ -533,9 +552,8 @@ RtlNumberOfSetBitsInRange(
     _In_ BITMAP_INDEX StartingIndex,
     _In_ BITMAP_INDEX Length)
 {
-    BITMAP_INDEX EndIndex;
-    BITMAP_INDEX Index;
-    BITMAP_INDEX Count = 0;
+    PBITMAP_BUFFER Word;
+    BITMAP_INDEX Count = 0, Shift, Bits;
 
     if ((StartingIndex >= BitMapHeader->SizeOfBitMap) ||
         (Length == 0) ||
@@ -544,9 +562,23 @@ RtlNumberOfSetBitsInRange(
         return MAXINDEX;
     }
 
-    EndIndex = StartingIndex + Length;
-    for (Index = StartingIndex; Index < EndIndex; ++Index)
-        Count += RtlTestBit(BitMapHeader, Index) != 0;
+    Word = BitMapHeader->Buffer + StartingIndex / _BITCOUNT;
+    Shift = StartingIndex & (_BITCOUNT - 1);
+    if (Shift)
+    {
+        Bits = min(Length, _BITCOUNT - Shift);
+        Count += RtlpCountBits((*Word++ >> Shift) & (((BITMAP_BUFFER)1 << Bits) - 1));
+        Length -= Bits;
+    }
+
+    while (Length >= _BITCOUNT)
+    {
+        Count += RtlpCountBits(*Word++);
+        Length -= _BITCOUNT;
+    }
+
+    if (Length)
+        Count += RtlpCountBits(*Word & (((BITMAP_BUFFER)1 << Length) - 1));
 
     return Count;
 }
@@ -574,7 +606,19 @@ RtlCopyBitMap(
         return;
 
     SourceStart = (PUCHAR)Source->Buffer;
-    SourceEnd = SourceStart + ((CopyLength + 7) / 8);
+    if ((TargetBit & 7) == 0)
+    {
+        BITMAP_INDEX Bytes = CopyLength / 8;
+        UCHAR Mask = (UCHAR)((1u << (CopyLength & 7)) - 1);
+        UCHAR Last = Mask ? SourceStart[Bytes] & Mask : 0;
+
+        DestinationStart = (PUCHAR)Destination->Buffer + TargetBit / 8;
+        RtlMoveMemory(DestinationStart, SourceStart, Bytes);
+        if (Mask)
+            DestinationStart[Bytes] = (DestinationStart[Bytes] & ~Mask) | Last;
+        return;
+    }
+    SourceEnd = SourceStart + (CopyLength / 8 + ((CopyLength & 7) != 0));
     DestinationStart = (PUCHAR)Destination->Buffer + (TargetBit / 8);
     CopyBackward = ((DestinationStart > SourceStart) &&
                     (DestinationStart < SourceEnd)) ||
@@ -609,14 +653,17 @@ RtlIntersectBitMaps(
     _Inout_ PRTL_BITMAP Destination,
     _In_ PRTL_BITMAP Source)
 {
-    BITMAP_INDEX IntersectLength;
-    BITMAP_INDEX Index;
+    BITMAP_INDEX IntersectLength = min(Destination->SizeOfBitMap, Source->SizeOfBitMap);
+    BITMAP_INDEX Words = IntersectLength / _BITCOUNT, Index;
+    BITMAP_INDEX Remaining = IntersectLength & (_BITCOUNT - 1);
 
-    IntersectLength = min(Destination->SizeOfBitMap, Source->SizeOfBitMap);
-    for (Index = 0; Index < IntersectLength; ++Index)
+    for (Index = 0; Index < Words; ++Index)
+        Destination->Buffer[Index] &= Source->Buffer[Index];
+
+    if (Remaining)
     {
-        if (!RtlTestBit(Source, Index))
-            RtlClearBit(Destination, Index);
+        BITMAP_BUFFER Mask = ((BITMAP_BUFFER)1 << Remaining) - 1;
+        Destination->Buffer[Index] &= Source->Buffer[Index] | ~Mask;
     }
 }
 

@@ -5,6 +5,7 @@
  * COPYRIGHT:   Copyright 2026 LiberNT
  */
 
+#undef NDEBUG
 #include <assert.h>
 #include <stdio.h>
 #include <libernt/osshelllayout.h>
@@ -35,6 +36,16 @@ int main(void)
     assert(OsShellSidebarScroll(-10, 600, 400) == 0);
     assert(OsShellSidebarScroll(100, 400, 600) == 0);
     assert(OsShellSidebarScroll(80, 600, 400) == 80);
+    OSSHELL_LAYOUT_STAMP Stamp = {0, 0, 0, 0};
+    unsigned Updates = 0;
+    for (unsigned i = 0; i < 1000; ++i)
+        Updates += OsShellSidebarLayoutChanged(&Stamp, 208, 698, 0, 96);
+    assert(Updates == 1);
+    assert(OsShellSidebarLayoutChanged(&Stamp, 208, 698, 40, 96));
+    assert(!OsShellSidebarLayoutChanged(&Stamp, 208, 698, 40, 96));
+    assert(OsShellSidebarLayoutChanged(&Stamp, 208, 699, 40, 96));
+    assert(OsShellSidebarLayoutChanged(&Stamp, 208, 699, 40, 144));
+    assert(OsShellSidebarLayoutChanged(&Stamp, 312, 699, 40, 144));
     puts("OS shell sidebar geometry and scroll checks passed");
     return 0;
 }

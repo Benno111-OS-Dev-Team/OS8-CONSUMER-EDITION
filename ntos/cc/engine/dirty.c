@@ -8,6 +8,7 @@
  */
 
 #include "../include/ccengine.h"
+#include "../include/ccdirtybits.h"
 
 PCC_SLOT CcMapSlot(_Inout_ PCC_MAP Map, _In_ ULONG64 SlotNumber, _In_ BOOLEAN Create);
 
@@ -217,9 +218,11 @@ CcDirtyTake(
     Slot = CcMapSlot(Map, Number, FALSE);
     if (Slot != NULL)
     {
+        ULONG Pages;
         Bits = Slot->DirtyMap & CcDirtySlotBits(Number, Start, End);
+        Pages = CC_POPCOUNT64(Bits);
 
-        if (PinStatus != NULL && CC_POPCOUNT64(Bits) > MaximumPages)
+        if (PinStatus != NULL && Pages > MaximumPages)
         {
             PLIST_ENTRY Entry;
 
@@ -235,13 +238,13 @@ CcDirtyTake(
                     *PinStatus = STATUS_CANT_WAIT;
                 Bits &= ~Pinned;
             }
+            Pages = CC_POPCOUNT64(Bits);
         }
 
-        while (CC_POPCOUNT64(Bits) > MaximumPages)
-            Bits &= Bits - 1;
+        Bits = CcDirtyLimitBits(Bits, MaximumPages, &Pages);
 
         Slot->DirtyMap &= ~Bits;
-        Taken = (LONG64)CC_POPCOUNT64(Bits);
+        Taken = (LONG64)Pages;
         if (Taken != 0)
             Before = CcDirtyCount(Map, -Taken);
     }
@@ -447,7 +450,6 @@ CcDirtyFlushHeld(
         ULONG Remaining = MaximumPages - Flushed - Batch.Pages;
         ULONG64 Bits = CcDirtyTake(Map, Number, FileOffset, End, Remaining, &Present,
                                    LogRoutine != NULL && Remaining < CC_VIEW_PAGES ? &FirstError : NULL);
-        ULONG Page = 0;
 
         if (!Present)
         {
@@ -458,26 +460,19 @@ CcDirtyFlushHeld(
         if (Bits == 0)
             continue;
 
-        while (Page < CC_VIEW_PAGES)
+        while (Bits != 0)
         {
-            ULONG First;
+            ULONG First, Page;
             ULONG64 RunBits;
             ULONG64 RunOffset;
             ULONG RunLength;
             CC_VIEW_RANGE Range;
             NTSTATUS Status;
 
-            if (((Bits >> Page) & 1) == 0)
-            {
-                Page++;
-                continue;
-            }
-
-            First = Page;
-            while (Page < CC_VIEW_PAGES && ((Bits >> Page) & 1))
-                Page++;
-
+            CcDirtyNextRun(Bits, &First, &Page);
+            CC_ASSERT(Page <= CC_VIEW_PAGES);
             RunBits = CcDirtyBits(First, Page - 1);
+            Bits &= ~RunBits;
             RunOffset = (Number << CC_VIEW_SHIFT) + ((ULONG64)First << PAGE_SHIFT);
             RunLength = (Page - First) << PAGE_SHIFT;
 

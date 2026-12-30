@@ -45,3 +45,21 @@ OsShellSidebarScroll(int Offset, int Content, int Viewport)
     int Limit = Content > Viewport ? Content - Viewport : 0;
     return Offset < 0 ? 0 : Offset > Limit ? Limit : Offset;
 }
+
+typedef struct _OSSHELL_LAYOUT_STAMP
+{
+    int Width, Height, Scroll;
+    unsigned int Dpi;
+} OSSHELL_LAYOUT_STAMP;
+
+static inline int
+OsShellSidebarLayoutChanged(OSSHELL_LAYOUT_STAMP *Stamp, int Width, int Height, int Scroll, unsigned int Dpi)
+{
+    if (Stamp->Width == Width && Stamp->Height == Height && Stamp->Scroll == Scroll && Stamp->Dpi == Dpi)
+        return 0;
+    Stamp->Width = Width;
+    Stamp->Height = Height;
+    Stamp->Scroll = Scroll;
+    Stamp->Dpi = Dpi;
+    return 1;
+}

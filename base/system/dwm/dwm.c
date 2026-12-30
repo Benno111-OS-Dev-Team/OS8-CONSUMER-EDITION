@@ -211,16 +211,19 @@ static void
 DwmPruneViews(const DWM_WIN *Windows, ULONG Count)
 {
     ULONG i;
+    DWM_FRAME_INDEX Index;
 
     if ((Count != 0 && Windows == NULL) || Count > DWM_MAX_WINDOWS)
         return;
 
+    DwmFrameIndexInit(&Index, Windows, Count);
     for (i = 0; i < DWM_VIEW_CACHE_SIZE; i++)
     {
         if (!g_views[i].Used || g_views[i].Pinned)
             continue;
 
-        if (!DwmViewIsLiveInFrame(g_views[i].Id, g_views[i].Generation, Windows, Count))
+        if (DwmFrameIndexFind(&Index, g_views[i].Id, g_views[i].Generation,
+                              DWM_FRAME_MATCH_GENERATION | DWM_FRAME_MATCH_GDI) == DWM_MAX_WINDOWS)
             DwmDropView(&g_views[i]);
     }
 }

@@ -10,6 +10,7 @@ The website publishes them in the [LiberNT wiki](https://libernt.com/wiki/).
 - [Kernel](kernel/README.md)
 - [Intel Mac boot media](intel-mac-boot.md)
 - [Service start order](services/README.md)
+- [OS performance optimization pass](performance.md)
 
 ## How to write a page
 
