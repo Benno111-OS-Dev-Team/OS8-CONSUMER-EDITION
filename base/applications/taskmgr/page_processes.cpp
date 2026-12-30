@@ -422,7 +422,7 @@ struct ProcessesPage : Page, ITreeListOwner
             if (!top.n) continue;
 
             static const WCHAR* catNames[3] = { L"Apps", L"Background processes",
-                                                L"Windows processes" };
+                                                L"System critical processes" };
             TLRow* g = rows.Add();
             if (!g) return;
             g->key = RK_GROUP(cat);
@@ -476,7 +476,7 @@ struct ProcessesPage : Page, ITreeListOwner
             if (col == -1)
             {
                 static const WCHAR* catNames[3] = { L"Apps", L"Background processes",
-                                                    L"Windows processes" };
+                                                    L"System critical processes" };
                 StringCchPrintfW(buf, cch, L"%s (%d)", catNames[cat], catCount[cat]);
             }
             return;
