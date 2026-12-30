@@ -1916,7 +1916,7 @@ static void ShutdownTelemetry(void)
     }
 }
 
-/* names that belong to the "Windows processes" section */
+/* names that belong to the "System critical processes" section */
 static const WCHAR* s_windowsProcs[] =
 {
     L"System", L"System Idle Process", L"Registry", L"Memory Compression",
