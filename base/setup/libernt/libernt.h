@@ -307,6 +307,12 @@ GetKernelMachine(
     _In_ PCWSTR Path,
     _Out_ PWORD Machine);
 
+#include "upgrade_policy.h"
+
+UPGRADE_PRODUCT
+GetKernelProduct(
+    _In_ PCWSTR Path);
+
 BOOL
 IsLiberNtKernel(
     _In_ PCWSTR Path);

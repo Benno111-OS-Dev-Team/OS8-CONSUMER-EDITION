@@ -20,6 +20,25 @@ Boot `OS8.iso` in a virtual machine or on a PC, and follow the instructions of O
 
 In an EFI VM with an installed disk attached, mount `OS8.iso` as a virtual DVD and choose the DVD in the firmware's boot manager. VirtualBox's **Boot Device Order** setting applies to BIOS guests. [VirtualBox motherboard settings](https://docs.oracle.com/en/virtualization/virtualbox/7.2/user/working-with-vms.html#settings-motherboard)
 
+## Upgrading an existing OS 8 or LiberNT installation
+
+1. Back up your important files. Start the installed system and sign in as an administrator.
+2. Insert the newer `OS8.iso` installation DVD, or attach it to the virtual machine as a virtual DVD. Open the media in Explorer and run `setup.exe` from its root.
+3. Review the installed and media versions, confirm the upgrade, and allow Setup to prepare it. Do not remove the media while Setup is copying it.
+4. Restart when prompted. The temporary upgrade boot entry installs the new system files before the desktop loads. Sign in as an administrator to finish registry and component configuration.
+
+The upgrade targets the running installation only. It does not create, resize or format partitions. The existing update engine retains user profiles, account data and installed applications; the new build may still change system components. Internet access is not required.
+
+Pre-OS 8 LiberNT builds can migrate through the same procedure if they use a supported native architecture, an NTFS system volume with the standard Windows directory and a compatible BCD boot configuration. Setup recognizes the old LiberNT kernel product name. OS 8-to-OS 8 upgrades reject the same or an older build when the installed build is known. A pending upgrade must be completed before starting another one.
+
+For an unattended staging run from the media, use an elevated command prompt:
+
+```bat
+D:\setup.exe /auto upgrade /noreboot
+```
+
+Replace `D:` with the installation media's drive letter. This stages the upgrade without restarting automatically; restart manually to install it. Omit `/noreboot` for an automatic restart. Setup needs access to a readable raw ISO (such as the virtual DVD), not merely files copied from an ISO to a USB drive.
+
 ## Using the preinstalled disk
 
 `OS8.img` needs no setup. Start it in a virtual machine such as QEMU, or write it to a USB drive or an SD card and boot the machine from it. Use `OS8.vhd` for virtual machines that take VHD disks, and `OS8.vhdx` for Hyper-V Generation 2 virtual machines, with Secure Boot turned off.

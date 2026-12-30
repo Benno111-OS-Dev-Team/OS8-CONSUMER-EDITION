@@ -90,8 +90,8 @@ GetKernelMachine(
     return Success;
 }
 
-BOOL
-IsLiberNtKernel(
+UPGRADE_PRODUCT
+GetKernelProduct(
     _In_ PCWSTR Path)
 {
     WCHAR Key[64];
@@ -99,29 +99,43 @@ IsLiberNtKernel(
     PWSTR Product;
     PVOID Data;
     DWORD Size, Ignored;
-    UINT Length;
-    BOOL Found = FALSE;
+    UINT Length, ProductLength, Index;
+    UPGRADE_PRODUCT Found = UpgradeProductUnknown;
 
     Size = GetFileVersionInfoSizeW(Path, &Ignored);
     if (!Size)
-        return FALSE;
+        return Found;
 
     Data = HeapAlloc(ProcessHeap, 0, Size);
     if (!Data)
-        return FALSE;
+        return Found;
 
     if (GetFileVersionInfoW(Path, 0, Size, Data) &&
-        VerQueryValueW(Data, L"\\VarFileInfo\\Translation", (PVOID*)&Translation, &Length) &&
-        Length >= 2 * sizeof(WORD) &&
-        SUCCEEDED(StringCchPrintfW(Key, ARRAYSIZE(Key), L"\\StringFileInfo\\%04x%04x\\ProductName",
-                                   Translation[0], Translation[1])) &&
-        VerQueryValueW(Data, Key, (PVOID*)&Product, &Length) && Length)
+        VerQueryValueW(Data, L"\\VarFileInfo\\Translation", (PVOID*)&Translation, &Length))
     {
-        Found = (wcsstr(Product, L"OS 8") != NULL);
+        for (Index = 0; Index + 1 < Length / sizeof(WORD); Index += 2)
+        {
+            if (SUCCEEDED(StringCchPrintfW(Key, ARRAYSIZE(Key), L"\\StringFileInfo\\%04x%04x\\ProductName",
+                                           Translation[Index], Translation[Index + 1])) &&
+                VerQueryValueW(Data, Key, (PVOID*)&Product, &ProductLength) &&
+                ProductLength && Product[ProductLength - 1] == UNICODE_NULL)
+            {
+                Found = UpgradeProductFromName(Product);
+                if (Found != UpgradeProductUnknown)
+                    break;
+            }
+        }
     }
 
     HeapFree(ProcessHeap, 0, Data);
     return Found;
+}
+
+BOOL
+IsLiberNtKernel(
+    _In_ PCWSTR Path)
+{
+    return GetKernelProduct(Path) != UpgradeProductUnknown;
 }
 
 static VOID

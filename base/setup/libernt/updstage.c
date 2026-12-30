@@ -100,9 +100,10 @@ DiscardUntrustedStage(
     return Error;
 }
 
-DWORD
-CreateStageDirectory(
-    _In_ PCWSTR Path)
+static DWORD
+CreateStageDirectoryInternal(
+    _In_ PCWSTR Path,
+    _In_ BOOL AcceptExisting)
 {
     SECURITY_ATTRIBUTES Attributes = { sizeof(Attributes), NULL, FALSE };
     DWORD Error;
@@ -114,7 +115,50 @@ CreateStageDirectory(
     }
     Error = CreateDirectoryW(Path, &Attributes) ? ERROR_SUCCESS : GetLastError();
     LocalFree(Attributes.lpSecurityDescriptor);
-    if (Error == ERROR_ALREADY_EXISTS && IsStageDirectoryTrusted(Path))
+    if (AcceptExisting && Error == ERROR_ALREADY_EXISTS && IsStageDirectoryTrusted(Path))
         Error = ERROR_SUCCESS;
     return Error;
+}
+
+DWORD
+CreateStageDirectory(
+    _In_ PCWSTR Path)
+{
+    return CreateStageDirectoryInternal(Path, TRUE);
+}
+
+DWORD
+CreateFreshStageDirectory(
+    _In_ PCWSTR Path)
+{
+    return CreateStageDirectoryInternal(Path, FALSE);
+}
+
+
+DWORD
+AcquireUpdateStageLock(
+    _Out_ PHANDLE Lock)
+{
+    DWORD Wait, Error;
+
+    *Lock = CreateMutexW(NULL, FALSE, L"Global\\LiberNTUpdateStage");
+    if (!*Lock && GetLastError() == ERROR_PATH_NOT_FOUND)
+        *Lock = CreateMutexW(NULL, FALSE, L"LiberNTUpdateStage");
+    if (!*Lock)
+        return GetLastError();
+    Wait = WaitForSingleObject(*Lock, 0);
+    if (Wait == WAIT_OBJECT_0 || Wait == WAIT_ABANDONED)
+        return ERROR_SUCCESS;
+    Error = Wait == WAIT_FAILED ? GetLastError() : ERROR_BUSY;
+    CloseHandle(*Lock);
+    *Lock = NULL;
+    return Error;
+}
+
+VOID
+ReleaseUpdateStageLock(
+    _In_ HANDLE Lock)
+{
+    ReleaseMutex(Lock);
+    CloseHandle(Lock);
 }

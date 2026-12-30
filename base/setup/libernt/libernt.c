@@ -1483,8 +1483,7 @@ IsStartedFromImageRoot(VOID)
     DWORD Length = GetModuleFileNameW(NULL, Path, ARRAYSIZE(Path));
 
     return Length && Length < ARRAYSIZE(Path) && (Name = wcsrchr(Path, L'\\')) != NULL &&
-           SUCCEEDED(StringCchCopyW(Name, ARRAYSIZE(Path) - (Name - Path), L"\\loader\\media.bcd")) &&
-           GetFileAttributesW(Path) != INVALID_FILE_ATTRIBUTES;
+           Name == Path + 2 && Path[1] == L':' && _wcsicmp(Name + 1, L"setup.exe") == 0;
 }
 
 static BOOL
@@ -1561,18 +1560,24 @@ wWinMain(
 
     if (HostIsWindows())
     {
-        Error = (ULONG)RunHostSetup(&SetupData, lpszCmdLine);
+        Error = (ULONG)RunHostSetup(&SetupData, lpszCmdLine, FALSE);
         if (SetupData.bMustReboot)
             RestartComputer();
         return (int)Error;
     }
 
-    /* TODO: upgrade the running installation from the image instead of sending the user to LiberNT Update */
     if (IsStartedFromImageRoot())
     {
-        SetupMessage(NULL, TD_INFORMATION_ICON, TDCBF_CLOSE_BUTTON, IDCLOSE, NULL,
-                     MAKEINTRESOURCEW(IDS_SETUP_ON_LIBERNT));
-        return ERROR_NOT_SUPPORTED;
+        if (IsLiveSystem())
+        {
+            SetupMessage(NULL, TD_INFORMATION_ICON, TDCBF_CLOSE_BUTTON, IDCLOSE, NULL,
+                         MAKEINTRESOURCEW(IDS_SETUP_ON_LIBERNT));
+            return ERROR_NOT_SUPPORTED;
+        }
+        Error = (ULONG)RunHostSetup(&SetupData, lpszCmdLine, TRUE);
+        if (SetupData.bMustReboot)
+            RestartComputer();
+        return (int)Error;
     }
 
     Error = InitializeSetup(&SetupData.USetupData, NULL, &SpFileExports, &SpInfExports);

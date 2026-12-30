@@ -75,3 +75,10 @@ host_extract(${CMAKE_CURRENT_BINARY_DIR}/finish_package.h SOURCE ${REACTOS_HOST_
 host_c_test(NAME setup.driver_finish SOURCE t_driver_finish.c COMPONENT setupapi INCLUDES ${CMAKE_CURRENT_BINARY_DIR}
     SOURCES ${CMAKE_CURRENT_BINARY_DIR}/finish_classes.h ${CMAKE_CURRENT_BINARY_DIR}/finish_inbox.h
             ${CMAKE_CURRENT_BINARY_DIR}/finish_package.h)
+
+host_extract(${CMAKE_CURRENT_BINARY_DIR}/media_upgrade_stage.h
+    SOURCE ${REACTOS_HOST_SOURCE_ROOT}/base/setup/libernt/hostpage.c
+    FUNCTIONS PrepareRunningUpgradeLocked)
+add_executable(setup_media_upgrade t_media_upgrade.c ${CMAKE_CURRENT_BINARY_DIR}/media_upgrade_stage.h)
+target_include_directories(setup_media_upgrade PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+add_test(NAME setup.media_upgrade COMMAND setup_media_upgrade)

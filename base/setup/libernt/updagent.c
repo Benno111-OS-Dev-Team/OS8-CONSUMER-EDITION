@@ -39,6 +39,7 @@
 #define STAGE_SPACE_MARGIN      (64ULL * 1024 * 1024)
 #define SHA256_CHARS            65
 #define STAGE_LOADER_PATH       L"\\" UPDATE_STAGE_DIRECTORY L"\\" UPDATE_STAGE_LOADER
+#define STAGE_PCAT_LOADER_PATH  L"\\" UPDATE_STAGE_DIRECTORY L"\\" UPDATE_STAGE_LOADER_PCAT
 #define STAGE_IMAGE_PATH        L"\\" UPDATE_STAGE_DIRECTORY L"\\" UPDATE_STAGE_IMAGE
 #define STAGE_STATUS            L"install.log"
 #define STAGE_STATUS_SECTION    L"Install"
@@ -635,7 +636,8 @@ RemoveStage(VOID)
 {
     static const PCWSTR WorkFiles[] = { L"update.zip", L"inventory.tmp", L"setup.sif", L"stub.inf", L"registry.tmp",
                                         L"bootmgr.tmp" };
-    static const PCWSTR BootFiles[] = { UPDATE_STAGE_LOADER, UPDATE_STAGE_IMAGE, STAGE_STATUS, UPDATE_STAGE_REQUEST };
+    static const PCWSTR BootFiles[] = { UPDATE_STAGE_LOADER, UPDATE_STAGE_LOADER_PCAT, UPDATE_STAGE_IMAGE,
+                                       STAGE_STATUS, UPDATE_STAGE_REQUEST };
     WCHAR Path[MAX_PATH], EntryId[UPDATE_ID_CHARS], PreviousDefault[UPDATE_ID_CHARS];
     ULONG TagId, Index;
     HKEY Store;
@@ -660,13 +662,19 @@ RemoveStage(VOID)
     if (Error == ERROR_SUCCESS)
     {
         Error = RemoveBcdUpgradeEntries(Store, STAGE_LOADER_PATH, PreviousDefault);
+        if (Error == ERROR_SUCCESS)
+            Error = RemoveBcdUpgradeEntries(Store, STAGE_PCAT_LOADER_PATH, PreviousDefault);
         RegCloseKey(Store);
     }
     else
     {
         StagePath(UPDATE_STAGE_LOADER, Path);
         if (GetFileAttributesW(Path) == INVALID_FILE_ATTRIBUTES)
-            Error = ERROR_SUCCESS;
+        {
+            StagePath(UPDATE_STAGE_LOADER_PCAT, Path);
+            if (GetFileAttributesW(Path) == INVALID_FILE_ATTRIBUTES)
+                Error = ERROR_SUCCESS;
+        }
     }
     if (Error != ERROR_SUCCESS)
     {
@@ -978,6 +986,19 @@ StageUpdate(
     return Error;
 }
 
+static BOOL
+IsMediaStage(VOID)
+{
+    WCHAR Path[MAX_PATH], Source[32];
+
+    StagePath(NULL, Path);
+    if (!IsStageDirectoryTrusted(Path))
+        return FALSE;
+    StagePath(UPDATE_STAGE_REQUEST, Path);
+    GetPrivateProfileStringW(UPDATE_STAGE_SECTION, L"Source", L"", Source, ARRAYSIZE(Source), Path);
+    return _wcsicmp(Source, L"Media") == 0;
+}
+
 static DWORD
 WINAPI
 StageThread(
@@ -985,10 +1006,21 @@ StageThread(
 {
     PSTAGE_CONTEXT Context = (PSTAGE_CONTEXT)Parameter;
     HRESULT hrCom = CoInitializeEx(NULL, COINIT_MULTITHREADED);
-    DWORD Error = StageUpdate(Context);
+    HANDLE Lock;
+    DWORD Error = AcquireUpdateStageLock(&Lock);
 
-    if (Error != ERROR_SUCCESS)
-        RemoveStage();
+    if (Error == ERROR_SUCCESS)
+    {
+        if (IsMediaStage())
+            Error = ERROR_BUSY;
+        else
+        {
+            Error = StageUpdate(Context);
+            if (Error != ERROR_SUCCESS)
+                RemoveStage();
+        }
+        ReleaseUpdateStageLock(Lock);
+    }
     if (SUCCEEDED(hrCom))
         CoUninitialize();
     DPRINT1("Update staging finished with %lu\n", Error);

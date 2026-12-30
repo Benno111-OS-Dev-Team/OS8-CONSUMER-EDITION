@@ -1029,7 +1029,7 @@ HKLM,"SOFTWARE\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers",,0x000
 
 ; Version Information
 HKLM,"SOFTWARE\Microsoft\Windows NT\CurrentVersion","InstallDate",0x00010003,0
-HKLM,"SOFTWARE\Microsoft\Windows NT\CurrentVersion","ProductName",2,"OS 8"
+HKLM,"SOFTWARE\Microsoft\Windows NT\CurrentVersion","ProductName",0,"OS 8"
 HKLM,"SOFTWARE\Microsoft\Windows NT\CurrentVersion","EditionID",2,"Professional"
 HKLM,"SOFTWARE\Microsoft\Windows NT\CurrentVersion","InstallationType",2,"Client"
 HKLM,"SOFTWARE\Microsoft\Windows NT\CurrentVersion","DisplayVersion",2,"24H2"

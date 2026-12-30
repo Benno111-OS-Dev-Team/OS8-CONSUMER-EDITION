@@ -73,12 +73,15 @@ typedef struct _HOST_SETUP
     WCHAR LiberNTVersions[HOST_MAX_LIBERNT][HOST_VERSION_CHARS];
     ULONG Selected;
     BOOL Upgrade;
+    BOOL RunningUpgrade;
+    FIRMWARE_TYPE Firmware;
     ULONGLONG WindowsBytes;
     BOOL WindowsFirst;
     BOOL BootChoice;
     BOOL BootManagerGiven;
     HWND hwndProcess;
     UINT Step;
+    BOOL Staged;
     DWORD Error;
     BOOL Auto;
     BOOL AutoUpgrade;
@@ -120,7 +123,8 @@ HostMessage(
             Host.Error = ERROR_NOT_SUPPORTED;
         return;
     }
-    LoadStringW(GetModuleHandleW(NULL), IDS_HOST_CANNOTTITLE, Title, ARRAYSIZE(Title));
+    LoadStringW(GetModuleHandleW(NULL), Host.RunningUpgrade ? IDS_HOST_RUNNING_TITLE : IDS_HOST_CANNOTTITLE,
+                Title, ARRAYSIZE(Title));
     SetupMessage(hwndOwner, Icon, TDCBF_CLOSE_BUTTON, IDCLOSE, Title, Text);
 }
 
@@ -281,6 +285,8 @@ CheckSource(
     USHORT ProcessMachine, NativeMachine;
     WCHAR Path[MAX_PATH];
     WORD KernelMachine;
+    UINT DriveType;
+    BOOL InventoryFound;
     PWSTR Slash;
 
     if (!Headers)
@@ -299,13 +305,16 @@ CheckSource(
     }
     Slash[1] = UNICODE_NULL;
 
-    Host.InstallImage = wcslen(Host.SourceRoot) == 3 && GetDriveTypeW(Host.SourceRoot) == DRIVE_CDROM &&
+    DriveType = GetDriveTypeW(Host.SourceRoot);
+    Host.InstallImage = wcslen(Host.SourceRoot) == 3 &&
+                        (DriveType == DRIVE_CDROM || (Host.RunningUpgrade && DriveType == DRIVE_REMOVABLE)) &&
                         HostHasInstallImage(Host.SourceRoot);
     Path[0] = UNICODE_NULL;
-    if (wcslen(Host.SourceRoot) != 3 || GetDriveTypeW(Host.SourceRoot) != DRIVE_CDROM ||
+    if (wcslen(Host.SourceRoot) != 3 ||
+        (DriveType != DRIVE_CDROM && (!Host.RunningUpgrade || DriveType != DRIVE_REMOVABLE)) ||
         HostReadImageSize(Host.SourceRoot, &Host.ImageBytes) != ERROR_SUCCESS ||
         !GetSourceSystemFile(L"System32\\ntoskrnl.exe", Path) ||
-        !GetKernelMachine(Path, &KernelMachine) || !IsLiberNtKernel(Path))
+        !GetKernelMachine(Path, &KernelMachine) || GetKernelProduct(Path) != UpgradeProductOS8)
     {
         if (Path[0])
             ReleaseSourceSystemFile(Path);
@@ -321,14 +330,21 @@ CheckSource(
     }
 
     Path[0] = UNICODE_NULL;
-    if (!GetSourceSystemFile(UPGRADE_INVENTORY_PATH, Path) ||
-        !ReadInventoryVersion(Path, Host.SourceVersion, ARRAYSIZE(Host.SourceVersion)))
+    InventoryFound = GetSourceSystemFile(UPGRADE_INVENTORY_PATH, Path) &&
+                     ReadInventoryVersion(Path, Host.SourceVersion, ARRAYSIZE(Host.SourceVersion));
+    if (!InventoryFound)
     {
         LoadStringW(pSetupData->hInstance, IDS_TYPE_LIBERNT, Host.SourceVersion, ARRAYSIZE(Host.SourceVersion));
     }
     Host.SourceBuild = Path[0] ? ReadInventoryBuild(Path) : 0;
     if (Path[0])
         ReleaseSourceSystemFile(Path);
+
+    if (Host.RunningUpgrade && !InventoryFound)
+    {
+        HostProblem(NULL, IDS_HOST_NOTMEDIA);
+        return FALSE;
+    }
 
     Host.EspBytes = GetSourceFileSize(L"Windows\\system32\\winload.efi") + HOST_ESP_MARGIN;
     Path[0] = UNICODE_NULL;
@@ -437,6 +453,109 @@ CheckPreparation(
     return FALSE;
 }
 
+static DWORD
+OpenRunningUpgradeStore(
+    _Out_ PHKEY Store)
+{
+    WCHAR Device[MAX_PATH], Path[MAX_PATH];
+    DWORD Size = sizeof(Device), Error;
+
+    Error = OpenBcdStore(Store);
+    if (Error != ERROR_FILE_NOT_FOUND && Error != ERROR_PATH_NOT_FOUND)
+        return Error;
+
+    Error = RegGetValueW(HKEY_LOCAL_MACHINE, L"SYSTEM\\Setup", L"SystemPartition",
+                         RRF_RT_REG_SZ, NULL, Device, &Size);
+    if (Error != ERROR_SUCCESS)
+        return Error;
+    if (!HostPath(Device, Host.Firmware == FirmwareTypeBios ? L"\\Boot\\BCD" : HOST_LIBERNT_STORE, Path))
+        return ERROR_BUFFER_OVERFLOW;
+    return OpenBcdStoreFile(Path, Store);
+}
+
+static BOOL
+CheckRunningUpgrade(
+    _Inout_ PSETUPDATA pSetupData)
+{
+    PHOST_PARTITION Target = &Host.LiberNT[0];
+    WCHAR Path[MAX_PATH], Root[MAX_PATH], FileSystem[32], Region[96], Size[32];
+    UPGRADE_PRODUCT Product;
+    WORD Machine;
+    ULONG InstalledBuild, RootChars;
+    ULARGE_INTEGER FreeBytes;
+    HKEY Store;
+    DWORD Error;
+
+    if (!GetFirmwareType(&Host.Firmware) ||
+        (Host.Firmware != FirmwareTypeUefi && Host.Firmware != FirmwareTypeBios) ||
+        HostGetWindowsPartition(Target) != ERROR_SUCCESS ||
+        !(RootChars = GetSystemWindowsDirectoryW(Root, ARRAYSIZE(Root))) ||
+        RootChars >= ARRAYSIZE(Root) || RootChars < 3 || Root[1] != L':' ||
+        _wcsicmp(Root + 2, L"\\Windows") != 0 ||
+        !HostPath(Target->DeviceName, L"\\Windows\\System32\\ntoskrnl.exe", Path) ||
+        !GetKernelMachine(Path, &Machine) || Machine != Host.Machine ||
+        (Product = GetKernelProduct(Path)) == UpgradeProductUnknown)
+    {
+        HostProblem(NULL, IDS_HOST_RUNNING_UNSUPPORTED);
+        return FALSE;
+    }
+
+    Root[3] = UNICODE_NULL;
+    if (!GetVolumeInformationW(Root, NULL, 0, NULL, NULL, NULL, FileSystem, ARRAYSIZE(FileSystem)) ||
+        _wcsicmp(FileSystem, L"NTFS") != 0)
+    {
+        HostProblem(NULL, IDS_HOST_RUNNING_UNSUPPORTED);
+        return FALSE;
+    }
+
+    if (!HostPath(Target->DeviceName, L"\\Windows\\" UPGRADE_INVENTORY_PATH, Path))
+        return FALSE;
+    InstalledBuild = ReadInventoryBuild(Path);
+    if (!ReadInventoryVersion(Path, Host.LiberNTVersions[0], HOST_VERSION_CHARS))
+        LoadStringW(pSetupData->hInstance, IDS_UPGRADE_EARLIER, Host.LiberNTVersions[0], HOST_VERSION_CHARS);
+    if (!CanUpgradeBuild(Product, InstalledBuild, Host.SourceBuild))
+    {
+        HostProblem(NULL, IDS_HOST_RUNNING_NEWER);
+        return FALSE;
+    }
+
+    DescribePartition(Target, Region, ARRAYSIZE(Region));
+    if (!HostPath(Target->DeviceName, L"\\" UPDATE_STAGE_DIRECTORY, Path))
+        return FALSE;
+    if (GetFileAttributesW(Path) != INVALID_FILE_ATTRIBUTES)
+    {
+        HostProblem(NULL, IDS_HOST_RUNNING_PENDING);
+        return FALSE;
+    }
+    Error = GetLastError();
+    if (Error != ERROR_FILE_NOT_FOUND && Error != ERROR_PATH_NOT_FOUND)
+    {
+        HostProblem(NULL, IDS_HOST_RUNNING_UNSUPPORTED);
+        return FALSE;
+    }
+    if (!GetDiskFreeSpaceExW(Root, &FreeBytes, NULL, NULL) ||
+        FreeBytes.QuadPart < Host.ImageBytes + HOST_STAGE_MARGIN)
+    {
+        FormatDiskSize(Host.ImageBytes + HOST_STAGE_MARGIN, Size, ARRAYSIZE(Size));
+        HostProblem(NULL, IDS_HOST_LOWSPACE, Region, Size);
+        return FALSE;
+    }
+
+    Error = OpenRunningUpgradeStore(&Store);
+    if (Error != ERROR_SUCCESS)
+    {
+        HostProblem(NULL, IDS_HOST_RUNNING_NOSTORE);
+        return FALSE;
+    }
+    RegCloseKey(Store);
+
+    LoadStringW(pSetupData->hInstance, IDS_TYPE_LIBERNT, pSetupData->WindowsName, ARRAYSIZE(pSetupData->WindowsName));
+    Host.LiberNTCount = 1;
+    Host.Selected = 0;
+    Host.Upgrade = TRUE;
+    return TRUE;
+}
+
 static BOOL
 CheckComputer(
     _Inout_ PSETUPDATA pSetupData)
@@ -452,6 +571,9 @@ CheckComputer(
     }
     if (!CheckSource(pSetupData))
         return FALSE;
+
+    if (Host.RunningUpgrade)
+        return CheckRunningUpgrade(pSetupData);
 
     LoadWindowsName(pSetupData);
     if (!GetFirmwareType(&Firmware) || Firmware != FirmwareTypeUefi)
@@ -590,7 +712,7 @@ HostStartPageProc(
             break;
 
         case SPN_QUERYSKIP:
-            SetWindowLongPtrW(hwndDlg, DWLP_MSGRESULT, Host.LiberNTCount == 0 || Host.HavePrepared);
+            SetWindowLongPtrW(hwndDlg, DWLP_MSGRESULT, Host.RunningUpgrade || Host.LiberNTCount == 0 || Host.HavePrepared);
             return TRUE;
 
         case SPN_SETACTIVE:
@@ -1011,7 +1133,7 @@ HostReadyPageProc(
         case WM_COMMAND:
             if (HIWORD(wParam) == BN_CLICKED && LOWORD(wParam) == IDC_CONFIRM_INSTALL)
             {
-                SetupFrameSetButtons(hwndDlg, TRUE, IsDlgButtonChecked(hwndDlg, IDC_CONFIRM_INSTALL) == BST_CHECKED);
+                SetupFrameSetButtons(hwndDlg, !Host.RunningUpgrade, IsDlgButtonChecked(hwndDlg, IDC_CONFIRM_INSTALL) == BST_CHECKED);
                 return TRUE;
             }
             break;
@@ -1022,7 +1144,7 @@ HostReadyPageProc(
             if (Host.Upgrade)
                 SetupFrameSetTitle(hwndDlg, IDS_UPGRADE_READYTITLE, IDS_UPGRADE_READYSUBTITLE);
             SetupFrameSetButtonText(hwndDlg, IDC_FRAME_NEXT, Host.Upgrade ? IDS_UPGRADEBTN : IDS_INSTALLBTN);
-            SetupFrameSetButtons(hwndDlg, TRUE, FALSE);
+            SetupFrameSetButtons(hwndDlg, !Host.RunningUpgrade, FALSE);
             SetFocus(GetDlgItem(hwndDlg, IDC_CONFIRM_INSTALL));
             return TRUE;
 
@@ -1190,6 +1312,153 @@ PrepareInstall(
 }
 
 static DWORD
+SetRunningCompletionCommand(
+    _In_ BOOL Enable)
+{
+    WCHAR Command[MAX_PATH + 32], SystemDirectory[MAX_PATH];
+    HKEY Run;
+    DWORD Error;
+
+    if (Enable &&
+        (!GetSystemDirectoryW(SystemDirectory, ARRAYSIZE(SystemDirectory)) ||
+         FAILED(StringCchPrintfW(Command, ARRAYSIZE(Command), L"\"%s\\lntupdate.exe\" /complete", SystemDirectory))))
+    {
+        return ERROR_BUFFER_OVERFLOW;
+    }
+    Error = RegCreateKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run",
+                            0, NULL, 0, KEY_SET_VALUE, NULL, &Run, NULL);
+    if (Error != ERROR_SUCCESS)
+        return Error;
+    if (Enable)
+        Error = RegSetValueExW(Run, L"LiberNTUpdateComplete", 0, REG_SZ, (const BYTE*)Command,
+                               (DWORD)((wcslen(Command) + 1) * sizeof(WCHAR)));
+    else
+        Error = RegDeleteValueW(Run, L"LiberNTUpdateComplete");
+    if (Error == ERROR_SUCCESS)
+        Error = RegFlushKey(Run);
+    RegCloseKey(Run);
+    return Error;
+}
+
+static DWORD
+PrepareRunningUpgradeLocked(VOID)
+{
+    PHOST_PARTITION Target = &Host.LiberNT[0];
+    PCWSTR LoaderName = Host.Firmware == FirmwareTypeBios ? UPDATE_STAGE_LOADER_PCAT : UPDATE_STAGE_LOADER;
+    WCHAR Directory[MAX_PATH], Image[MAX_PATH], Loader[MAX_PATH], LoaderPath[MAX_PATH], MediaLoader[MAX_PATH];
+    WCHAR Volume[MAX_PATH], Hash[HOST_SHA256_CHARS], Number[16], Inventory[MAX_PATH], Version[HOST_VERSION_CHARS];
+    WCHAR EntryId[UPDATE_ID_CHARS] = {0}, PreviousDefault[UPDATE_ID_CHARS] = {0};
+    HKEY Store;
+    DWORD Error, Cleanup;
+    WORD LoaderMachine;
+    BOOL Added = FALSE, Completion = FALSE;
+
+    if (!HostPath(Target->DeviceName, L"\\" UPDATE_STAGE_DIRECTORY, Directory) ||
+        !HostPath(Target->DeviceName, HOST_IMAGE_PATH, Image) ||
+        !HostPath(Target->DeviceName, NULL, Volume) ||
+        FAILED(StringCchPrintfW(Inventory, ARRAYSIZE(Inventory), L"%s\\inventory.tmp", Directory)) ||
+        FAILED(StringCchPrintfW(LoaderPath, ARRAYSIZE(LoaderPath), L"\\" UPDATE_STAGE_DIRECTORY L"\\%s", LoaderName)) ||
+        !HostPath(Target->DeviceName, LoaderPath, Loader) ||
+        FAILED(StringCchPrintfW(MediaLoader, ARRAYSIZE(MediaLoader), L"Windows\\System32\\%s", LoaderName)))
+    {
+        return ERROR_BUFFER_OVERFLOW;
+    }
+
+    SetStep(IDS_HOST_STEP_STAGE);
+    Error = OpenRunningUpgradeStore(&Store);
+    if (Error != ERROR_SUCCESS)
+        return Error;
+    Error = CreateFreshStageDirectory(Directory);
+    if (Error != ERROR_SUCCESS)
+    {
+        RegCloseKey(Store);
+        return Error;
+    }
+    SetFileAttributesW(Directory, FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM);
+
+    Error = CopyAndCheckImage(Target, Hash);
+    if (Error == ERROR_SUCCESS)
+    {
+        SetStep(IDS_HOST_STEP_STAGE);
+        Error = ExtractImageFile(Image, L"Windows\\" UPGRADE_INVENTORY_PATH, Inventory);
+        if (Error == ERROR_SUCCESS &&
+            (!ReadInventoryVersion(Inventory, Version, ARRAYSIZE(Version)) ||
+             wcscmp(Version, Host.SourceVersion) != 0 || ReadInventoryBuild(Inventory) != Host.SourceBuild))
+            Error = ERROR_INVALID_DATA;
+        DeleteFileW(Inventory);
+        if (Error == ERROR_SUCCESS)
+            Error = ExtractImageFile(Image, MediaLoader, Loader);
+    }
+    if (Error == ERROR_SUCCESS && (!GetKernelMachine(Loader, &LoaderMachine) || LoaderMachine != Host.Machine))
+        Error = ERROR_BAD_EXE_FORMAT;
+
+    StringCchPrintfW(Number, ARRAYSIZE(Number), L"%lu", Host.SourceBuild);
+    if (Error == ERROR_SUCCESS)
+        Error = HostWriteUpgradeRequest(Target, L"Source", L"Media");
+    if (Error == ERROR_SUCCESS)
+        Error = HostWriteUpgradeRequest(Target, L"TagId", L"0");
+    if (Error == ERROR_SUCCESS)
+        Error = HostWriteUpgradeRequest(Target, L"TagName", Host.SourceVersion);
+    if (Error == ERROR_SUCCESS)
+        Error = HostWriteUpgradeRequest(Target, L"Build", Number);
+    if (Error == ERROR_SUCCESS)
+        Error = HostWriteUpgradeRequest(Target, L"ImageSha256", Hash);
+    if (Error == ERROR_SUCCESS)
+    {
+        Completion = TRUE;
+        Error = SetRunningCompletionCommand(TRUE);
+    }
+    if (Error == ERROR_SUCCESS)
+    {
+        Error = AddBcdUpgradeEntry(Store, HOST_SETUP_DESCRIPTION, LoaderPath, HOST_IMAGE_PATH, Hash,
+                                   Volume, EntryId, PreviousDefault);
+        Added = EntryId[0] != UNICODE_NULL;
+    }
+    if (Error == ERROR_SUCCESS)
+        Error = HostWriteUpgradeRequest(Target, L"Entry", EntryId);
+    if (Error == ERROR_SUCCESS)
+        Error = HostWriteUpgradeRequest(Target, L"PreviousDefault", PreviousDefault);
+
+    if (Error != ERROR_SUCCESS)
+    {
+        Cleanup = Added ? RemoveBcdUpgradeEntries(Store, LoaderPath, PreviousDefault) : ERROR_SUCCESS;
+        if (Cleanup == ERROR_SUCCESS)
+        {
+            if (Completion)
+                SetRunningCompletionCommand(FALSE);
+            DeleteFileW(Loader);
+            DeleteFileW(Image);
+            DeleteFileW(Inventory);
+            if (SUCCEEDED(StringCchPrintfW(Loader, ARRAYSIZE(Loader), L"%s\\" UPDATE_STAGE_REQUEST, Directory)))
+                DeleteFileW(Loader);
+            SetFileAttributesW(Directory, FILE_ATTRIBUTE_NORMAL);
+            RemoveDirectoryW(Directory);
+        }
+        else
+        {
+            HostLog(L"Upgrade boot entry could not be removed (%lu); keeping the staged image", Cleanup);
+        }
+    }
+
+    RegCloseKey(Store);
+    return Error;
+}
+
+static DWORD
+PrepareRunningUpgrade(VOID)
+{
+    HANDLE Lock;
+    DWORD Error = AcquireUpdateStageLock(&Lock);
+
+    if (Error == ERROR_SUCCESS)
+    {
+        Error = PrepareRunningUpgradeLocked();
+        ReleaseUpdateStageLock(Lock);
+    }
+    return Error;
+}
+
+static DWORD
 PrepareUpgrade(VOID)
 {
     PHOST_PARTITION Target = &Host.LiberNT[Host.Selected];
@@ -1259,7 +1528,8 @@ HostWorker(
     HRESULT hrCom = CoInitializeEx(NULL, COINIT_MULTITHREADED);
     DWORD Error;
 
-    Error = Host.Upgrade ? PrepareUpgrade() : PrepareInstall(pSetupData);
+    Error = Host.RunningUpgrade ? PrepareRunningUpgrade() :
+            Host.Upgrade ? PrepareUpgrade() : PrepareInstall(pSetupData);
     if (SUCCEEDED(hrCom))
         CoUninitialize();
     HostLog(L"Setup on Windows finished step %u with %lu", Host.Step, Error);
@@ -1318,6 +1588,7 @@ HostProcessPageProc(
 
         case PM_HOST_DONE:
             Host.Error = (DWORD)wParam;
+            Host.Staged = Host.Error == ERROR_SUCCESS;
             SetupFrameGoTo(hwndDlg, HOST_PAGE_DONE);
             return TRUE;
     }
@@ -1460,6 +1731,8 @@ ParseCommandLine(
         Text = NextArgument(Text, Option, ARRAYSIZE(Option));
         if (!Option[0])
             return TRUE;
+        if (Host.RunningUpgrade && _wcsicmp(Option, L"/upgrade") == 0)
+            continue;
         if (_wcsicmp(Option, L"/noreboot") == 0)
         {
             Host.NoReboot = TRUE;
@@ -1502,6 +1775,9 @@ RunAutomatic(
     WCHAR Text[1024];
     ULONGLONG LiberNTMb;
 
+    if (Host.RunningUpgrade)
+        return Host.AutoUpgrade ? PrepareRunningUpgrade() : ERROR_INVALID_PARAMETER;
+
     Host.Upgrade = Host.AutoUpgrade;
     if (Host.Upgrade)
     {
@@ -1540,16 +1816,18 @@ RunAutomatic(
 INT
 RunHostSetup(
     _Inout_ PSETUPDATA pSetupData,
-    _In_ PCWSTR CommandLine)
+    _In_ PCWSTR CommandLine,
+    _In_ BOOL RunningUpgrade)
 {
     HRESULT hrCom = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
     HANDLE Thread;
 
     ZeroMemory(&Host, sizeof(Host));
+    Host.RunningUpgrade = RunningUpgrade;
     pSetupData->bWindowsHost = TRUE;
     CoInitializeSecurity(NULL, -1, NULL, NULL, RPC_C_AUTHN_LEVEL_DEFAULT, RPC_C_IMP_LEVEL_IMPERSONATE, NULL,
                          EOAC_NONE, NULL);
-    HostLog(L"Setup started on Windows: %s", CommandLine);
+    HostLog(L"Setup started from installation media: %s", CommandLine);
     if (!ParseCommandLine(CommandLine))
     {
         Host.Error = ERROR_INVALID_PARAMETER;
@@ -1566,8 +1844,8 @@ RunHostSetup(
     }
     else
     {
-        Thread = Host.HavePrepared ? NULL : CreateThread(NULL, 0, SizeThread, NULL, 0, NULL);
-        if (!Thread && !Host.HavePrepared)
+        Thread = (Host.RunningUpgrade || Host.HavePrepared) ? NULL : CreateThread(NULL, 0, SizeThread, NULL, 0, NULL);
+        if (!Thread && !Host.RunningUpgrade && !Host.HavePrepared)
             SizeThread(NULL);
         RunSetupFrame(pSetupData, HostPages, ARRAYSIZE(HostPages));
         if (Thread)
@@ -1575,8 +1853,10 @@ RunHostSetup(
             WaitForSingleObject(Thread, INFINITE);
             CloseHandle(Thread);
         }
+        if (Host.RunningUpgrade && !Host.Staged && Host.Error == ERROR_SUCCESS)
+            Host.Error = ERROR_CANCELLED;
     }
-    HostLog(L"Setup on Windows ends with %lu, restart %d", Host.Error, pSetupData->bMustReboot);
+    HostLog(L"Setup from installation media ends with %lu, restart %d", Host.Error, pSetupData->bMustReboot);
     if (SUCCEEDED(hrCom))
         CoUninitialize();
     return (INT)Host.Error;

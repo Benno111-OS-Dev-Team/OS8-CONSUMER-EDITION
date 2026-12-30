@@ -259,7 +259,7 @@ BEGIN
     IDS_FORMAT_FAILED "Setup could not format %s as %s.\n%s"
     IDS_CHECK_FAILED "Setup found errors on %s that it could not repair (status 0x%08lx). Setup continues."
     IDS_SETUPLIB_MISSING "Setup cannot load %s. Run libernt.exe from the folder that holds its system32 folder and txtsetup.sif."
-    IDS_SETUP_ON_LIBERNT "OS 8 is running on this computer. To install OS 8, start the computer from the OS 8 image. To upgrade this installation, use OS 8 Update."
+    IDS_SETUP_ON_LIBERNT "This is a live session. To upgrade an installed copy, run setup.exe from the OS 8 installation media while that copy is running."
 END
 
 STRINGTABLE
@@ -446,7 +446,7 @@ BEGIN
     IDS_UPGRADE_NEW_INSTALL "&Custom: install a new copy of OS 8 (advanced)"
     IDS_UPGRADE_NEW_COPY "&Don't upgrade: set up this copy of OS 8 instead"
     IDS_UPGRADE_ENTRY "%s - %s"
-    IDS_UPGRADE_EARLIER "an earlier OS 8 build"
+    IDS_UPGRADE_EARLIER "an earlier OS 8 or LiberNT build"
     IDS_UPGRADE_NOTE "Upgrade replaces the OS 8 system files with this version and keeps your files, the apps you installed, the user accounts and the settings.\n\nThis version: %s"
     IDS_UPGRADE_HIBERNATED "OS 8 on %s is hibernated, so it cannot be upgraded safely. Start it, shut it down fully, then start Setup again."
     IDS_UPGRADE_READYTITLE "Ready to upgrade"
@@ -583,4 +583,9 @@ BEGIN
     IDS_HOST_STEP_INSTALLBOOT "Adding OS 8 to the boot menu..."
     IDS_HOST_INSTALLEDTITLE "OS 8 is installed"
     IDS_HOST_INSTALLED "Setup installed OS 8. The computer restarts into OS 8 in a few seconds. Save your work in other apps first, or select Postpone: OS 8 then starts the next time the computer restarts."
+    IDS_HOST_RUNNING_TITLE "OS 8 cannot be upgraded"
+    IDS_HOST_RUNNING_UNSUPPORTED "The running system must be a supported OS 8 or LiberNT installation on NTFS with a matching processor architecture and UEFI or BIOS boot configuration."
+    IDS_HOST_RUNNING_NEWER "This installation is already running the same or a newer OS 8 build. Use newer installation media."
+    IDS_HOST_RUNNING_PENDING "Another installation or upgrade is already staged. Finish it or roll it back before running Setup again."
+    IDS_HOST_RUNNING_NOSTORE "Setup could not open the boot configuration of the running system. Start from the OS 8 image and use the offline upgrade option instead."
 END

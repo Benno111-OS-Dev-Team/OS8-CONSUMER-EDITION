@@ -268,4 +268,5 @@ HostSetCompletionCommand(
 INT
 RunHostSetup(
     _Inout_ PSETUPDATA pSetupData,
-    _In_ PCWSTR CommandLine);
+    _In_ PCWSTR CommandLine,
+    _In_ BOOL RunningUpgrade);

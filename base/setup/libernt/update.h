@@ -11,6 +11,7 @@
 #define UPDATE_STAGE_DIRECTORY  L"$LiberNT.~BT"
 #define UPDATE_STAGE_IMAGE      L"OS8.iso"
 #define UPDATE_STAGE_LOADER     L"winload.efi"
+#define UPDATE_STAGE_LOADER_PCAT L"winload.exe"
 #define UPDATE_STAGE_REQUEST    L"upgrade.ini"
 #define UPDATE_STAGE_SECTION    L"Upgrade"
 #define UPDATE_IMAGE_LOADER     L"Windows\\system32\\winload.efi"
@@ -107,12 +108,24 @@ ExtractZipImage(
     _In_opt_ PUPDATE_PROGRESS Progress,
     _In_opt_ PVOID Context);
 
+DWORD
+AcquireUpdateStageLock(
+    _Out_ PHANDLE Lock);
+
+VOID
+ReleaseUpdateStageLock(
+    _In_ HANDLE Lock);
+
 BOOL
 IsStageDirectoryTrusted(
     _In_ PCWSTR Path);
 
 DWORD
 DiscardUntrustedStage(
+    _In_ PCWSTR Path);
+
+DWORD
+CreateFreshStageDirectory(
     _In_ PCWSTR Path);
 
 DWORD
