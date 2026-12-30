@@ -1,4 +1,0 @@
-140 stdcall RegisterAppConstrainedChangeNotification(ptr ptr ptr)
-141 stdcall RegisterAppStateChangeNotification(ptr ptr ptr)
-142 stdcall UnregisterAppConstrainedChangeNotification(ptr)
-143 stdcall UnregisterAppStateChangeNotification(ptr)
