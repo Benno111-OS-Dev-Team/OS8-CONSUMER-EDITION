@@ -1589,9 +1589,77 @@ public:
         return pItem;
     }
 
+    PWSTR DefaultOsStartPins()
+    {
+        static const struct
+        {
+            INT Folder;
+            PCWSTR File;
+            PCWSTR Arguments;
+        } Apps[] =
+        {
+            { CSIDL_SYSTEM, L"terminal.exe", L"" },
+            { CSIDL_WINDOWS, L"explorer.exe", L"" },
+            { CSIDL_SYSTEM, L"notepad.exe", L"" },
+            { CSIDL_WINDOWS, L"ImmersiveControlPanel\\SystemSettings.exe", L"" },
+            { CSIDL_PROGRAM_FILES, L"Internet Explorer\\iexplore.exe", L"" },
+            { CSIDL_SYSTEM, L"lntget.exe", L"gui" },
+        };
+        LNT_PANEL_LAYOUT Layout;
+        if (!ShellActiveDock(&Layout) || !(Layout.Flags & LNT_PANEL_ICON_TASKBAR))
+            return NULL;
+        DWORD Size = 0;
+        LONG Error = RegGetValueW(HKEY_CURRENT_USER, START_PINS_KEY, START_PINS_VALUE, RRF_RT_ANY, NULL, NULL, &Size);
+        if (Error != ERROR_FILE_NOT_FOUND && Error != ERROR_PATH_NOT_FOUND)
+            return NULL;
+        PWSTR List = (PWSTR)LocalAlloc(LPTR, 2 * sizeof(WCHAR));
+        if (!List)
+            return NULL;
+        for (UINT Index = 0; Index < _countof(Apps); ++Index)
+        {
+            if (Index == 3 && SHRestricted(REST_NOCONTROLPANEL))
+                continue;
+            WCHAR Path[MAX_PATH];
+            if (FAILED(SHGetFolderPathW(NULL, Apps[Index].Folder, NULL, SHGFP_TYPE_CURRENT, Path)) ||
+                !PathAppendW(Path, Apps[Index].File) || GetFileAttributesW(Path) == INVALID_FILE_ATTRIBUTES)
+                continue;
+            PCWSTR Source = Path;
+            for (SIZE_T Item = 0; Item < m_Flat.GetCount(); ++Item)
+            {
+                if (SM2GetTargetPath(m_Flat[Item]) && !m_Flat[Item]->szTargetPath.CompareNoCase(Path))
+                {
+                    CComPtr<IShellLinkW> Link;
+                    CComPtr<IPersistFile> Persist;
+                    WCHAR Arguments[MAX_PATH] = L"";
+                    if (SUCCEEDED(Link.CoCreateInstance(CLSID_ShellLink, IID_IShellLinkW)) &&
+                        SUCCEEDED(Link->QueryInterface(IID_PPV_ARG(IPersistFile, &Persist))) &&
+                        SUCCEEDED(Persist->Load(m_Flat[Item]->szPath, STGM_READ)) &&
+                        SUCCEEDED(Link->GetArguments(Arguments, _countof(Arguments))) &&
+                        !lstrcmpiW(Arguments, Apps[Index].Arguments))
+                    {
+                        Source = m_Flat[Item]->szPath;
+                        break;
+                    }
+                }
+            }
+            if (Index == _countof(Apps) - 1 && Source == Path)
+                continue;
+            PWSTR Next = StartPinsAdd(List, Source);
+            if (Next)
+            {
+                LocalFree(List);
+                List = Next;
+            }
+        }
+        StartPinsWrite(List);
+        return List;
+    }
+
     VOID BuildPinned(SIZE_T cMax)
     {
         PWSTR pszPins = StartPinsRead();
+        if (!pszPins)
+            pszPins = DefaultOsStartPins();
 
         ClearPinItems();
         if (pszPins)

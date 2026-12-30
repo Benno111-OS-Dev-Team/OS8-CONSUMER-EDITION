@@ -1209,7 +1209,7 @@ class CSecondaryTrayWindow :
 
     INT DockCellSize()
     {
-        return DockScale((m_Layout.Flags & LNT_PANEL_CUSTOMIZED) ? MulDiv(m_Layout.Height, 48, LNT_PANEL_HEIGHT_DEFAULT) : 48);
+        return DockScale((m_Layout.Flags & (LNT_PANEL_CUSTOMIZED | LNT_PANEL_ICON_TASKBAR)) ? MulDiv(m_Layout.Height, 48, LNT_PANEL_HEIGHT_DEFAULT) : 48);
     }
 
     INT DockInset()
@@ -1461,7 +1461,7 @@ class CSecondaryTrayWindow :
         INT Cell = DockCellSize(), Inset = DockInset(), Top = (prcClient->bottom - Cell) / 2;
         INT Clock = m_ClockPanel.m_hWnd ? 0 : ClockWidth(TRUE), Tasks = TasksWidth(), Left = Inset, Right, ClockX;
 
-        if (!DockFloats())
+        if (!DockFloats() && m_Layout.Alignment != LntPanelAlignLeft)
             Left += DockLeft(prcClient->right, min(DockContentWidth(), (INT)prcClient->right), DockGap());
         Right = prcClient->right - (m_ClockSplit && m_ClockLeft ? 0 : Clock);
         if (m_ClockSplit && m_ClockLeft)
@@ -1472,7 +1472,8 @@ class CSecondaryTrayWindow :
         if (m_TaskSwitch != NULL)
             ::SetWindowPos(m_TaskSwitch, NULL, Left, Top, Tasks, Cell, SWP_NOZORDER | SWP_NOACTIVATE);
         if (!m_ClockSplit)
-            ClockX = min(Left + Tasks, (INT)prcClient->right - Clock);
+            ClockX = DockFloats() ? min(Left + Tasks, (INT)prcClient->right - Clock)
+                                  : max(0, (INT)prcClient->right - Clock);
         else
             ClockX = m_ClockLeft ? 0 : prcClient->right - Clock;
         if (m_ClockPanel.m_hWnd != NULL)
@@ -3927,7 +3928,8 @@ ChangePos:
         if (Dock && m_DockSolid)
         {
             BarLeft = DockLeft(rcClient.right, DockContentWidth(), 0);
-            BarRight = min((INT)rcClient.right, BarLeft + DockContentWidth());
+            if (!m_DockFill)
+                BarRight = min((INT)rcClient.right, BarLeft + DockContentWidth());
         }
         if (Dock)
         {
@@ -4455,7 +4457,7 @@ ChangePos:
             m_DockHeight = Layout.Height;
             m_DockAlign = Layout.Alignment;
             m_DockFill = Layout.LengthMode != LntPanelLengthFit;
-            m_DockCustom = (Layout.Flags & LNT_PANEL_CUSTOMIZED) != 0;
+            m_DockCustom = (Layout.Flags & (LNT_PANEL_CUSTOMIZED | LNT_PANEL_ICON_TASKBAR)) != 0;
         }
         m_TraySplit = m_Dock && ShellTrayPanelSplit();
         if (m_TraySplit && Engine->ActiveWidgetPanel(L"org.kde.plasma.systemtray", &Layout, &Panel) == S_OK)

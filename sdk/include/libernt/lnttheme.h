@@ -362,12 +362,14 @@ typedef struct _LNT_PANEL_LAYOUT
 
 #define LNT_PANEL_THEME_DOCK 0x1
 #define LNT_PANEL_CUSTOMIZED 0x2
+#define LNT_PANEL_ICON_TASKBAR 0x4
 
 static inline BOOL
 LntPanelIsDock(const LNT_PANEL_LAYOUT *Layout)
 {
     return Layout->Location == LntPanelBottom && Layout->Height > 0 &&
-           (Layout->LengthMode == LntPanelLengthFit || (Layout->Flags & LNT_PANEL_CUSTOMIZED));
+           (Layout->LengthMode == LntPanelLengthFit ||
+            (Layout->Flags & (LNT_PANEL_CUSTOMIZED | LNT_PANEL_ICON_TASKBAR)));
 }
 
 typedef enum _LNT_TRAY_PLACEMENT

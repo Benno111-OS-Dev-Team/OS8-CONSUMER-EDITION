@@ -6138,7 +6138,9 @@ TestLayoutChoice(VOID)
 
     ok(pSet(LntThemeKindLayout, LNT_LAYOUT_DEFAULT) == S_OK, "Choosing the default layout failed\n");
     ok(pActive(&Layout) == S_OK && Layout == LntLayoutDefault, "The default layout is layout %d\n", Layout);
-    ok(pPanel(&Panel) == S_FALSE, "The default layout still reports the global theme's panel\n");
+    ok(pPanel(&Panel) == S_OK && Panel.LengthMode == LntPanelLengthFill &&
+           Panel.Alignment == LntPanelAlignLeft && Panel.Height == 70 && LntPanelIsDock(&Panel),
+       "The OS default panel is not the full-width left-aligned 70 px icon taskbar\n");
     ok(pLauncher(&Launcher) == S_OK && Launcher == LntLauncherDefault,
        "The default layout opens launcher %d instead of the LiberNT start menu\n", Launcher);
 
@@ -11570,13 +11572,13 @@ TestDefaultPackage(VOID)
        Layout);
     ZeroMemory(&Panel, sizeof(Panel));
     ok(pWidget(L"org.libernt.earzu.start", &Panel, &Index) == S_OK && Panel.Location == LntPanelBottom &&
-           Panel.Alignment == LntPanelAlignCenter && Panel.LengthMode == LntPanelLengthFit && Panel.Height == 60,
-       "The Earzu launcher is not on a centred 60 px dock: location %d alignment %d length %d height %d\n",
+           Panel.Alignment == LntPanelAlignLeft && Panel.LengthMode == LntPanelLengthFill && Panel.Height == 70 && Index == 0,
+       "The OS launcher is not on the full-width 70 px panel: location %d alignment %d length %d height %d\n",
        Panel.Location, Panel.Alignment, Panel.LengthMode, Panel.Height);
     ZeroMemory(&Panel, sizeof(Panel));
     ok(pWidget(L"org.kde.plasma.systemtray", &Panel, &Index) == S_OK && Panel.Location == LntPanelBottom &&
-           Panel.Alignment == LntPanelAlignRight && Panel.LengthMode == LntPanelLengthFit && Panel.Height == 60,
-       "The tray is not on its own right 60 px panel: location %d alignment %d length %d height %d\n",
+           Panel.Alignment == LntPanelAlignLeft && Panel.LengthMode == LntPanelLengthFill && Panel.Height == 70 && Index == 0,
+       "The tray does not share the OS taskbar: location %d alignment %d length %d height %d\n",
        Panel.Location, Panel.Alignment, Panel.LengthMode, Panel.Height);
     if (pOpen(LNT_STYLE_TRANSLUCENT, &Style) == S_OK && Style)
     {

@@ -626,7 +626,7 @@ SaveTaskbarPinIcon(PCWSTR pszShortcut, HICON hIcon, CStringW &IconPath)
 }
 
 HRESULT
-TaskbarPin_Create(PCWSTR pszSource, CStringW *pShortcut, HICON hIcon)
+TaskbarPin_Create(PCWSTR pszSource, CStringW *pShortcut, HICON hIcon, PCWSTR pszArguments)
 {
     CStringW Target, Existing, Destination, Folder, SourceAppId;
     if (!TaskbarPin_IsPinnable(pszSource, &Target))
@@ -668,6 +668,8 @@ TaskbarPin_Create(PCWSTR pszSource, CStringW *pShortcut, HICON hIcon)
         hr = Link->SetPath(Target);
         if (hr != S_OK)
             return FAILED(hr) ? hr : E_FAIL;
+        if (pszArguments)
+            hr = Link->SetArguments(pszArguments);
         if (SUCCEEDED(hr))
         {
             WCHAR szWorking[MAX_PATH];
@@ -974,4 +976,53 @@ TaskbarPin_SaveOrder(const CAtlArray<TASKBAR_PIN_ORDER> &Order)
                            (const BYTE *)Buffer.GetData(), (DWORD)(cch * sizeof(WCHAR)));
     RegCloseKey(hKey);
     return error == ERROR_SUCCESS ? S_OK : HRESULT_FROM_WIN32(error);
+}
+
+VOID
+TaskbarPin_SeedDefaults()
+{
+    static const struct
+    {
+        INT Folder;
+        PCWSTR File;
+        PCWSTR Arguments;
+    } Apps[] =
+    {
+        { CSIDL_SYSTEM, L"terminal.exe", NULL },
+        { CSIDL_WINDOWS, L"explorer.exe", NULL },
+        { CSIDL_SYSTEM, L"calc.exe", NULL },
+        { CSIDL_SYSTEM, L"notepad.exe", NULL },
+        { CSIDL_SYSTEM, L"lntget.exe", L"gui" },
+    };
+    CStringW Folder;
+    CAtlArray<TASKBAR_PIN_ORDER> Order;
+    DWORD Error;
+    LNT_PANEL_LAYOUT Layout;
+
+    if (!ShellActiveDock(&Layout) || !(Layout.Flags & LNT_PANEL_ICON_TASKBAR))
+        return;
+
+    if (TaskbarPin_IsDisabled() || FAILED(GetTaskbarPinFolder(FALSE, Folder)))
+        return;
+    if (GetFileAttributesW(Folder) != INVALID_FILE_ATTRIBUTES)
+        return;
+    Error = GetLastError();
+    if (Error != ERROR_FILE_NOT_FOUND && Error != ERROR_PATH_NOT_FOUND)
+        return;
+    DWORD Size = 0;
+    LONG Status = RegGetValueW(HKEY_CURRENT_USER, TASKBAR_PIN_ORDER_KEY, TASKBAR_PIN_ORDER_VALUE,
+                               RRF_RT_ANY, NULL, NULL, &Size);
+    if (Status != ERROR_FILE_NOT_FOUND && Status != ERROR_PATH_NOT_FOUND)
+        return;
+    for (UINT Index = 0; Index < _countof(Apps); ++Index)
+    {
+        TASKBAR_PIN_ORDER Entry;
+        if (FAILED(SHGetFolderPathW(NULL, Apps[Index].Folder, NULL, SHGFP_TYPE_CURRENT, Entry.szTarget)) ||
+            !PathAppendW(Entry.szTarget, Apps[Index].File))
+            continue;
+        if (SUCCEEDED(TaskbarPin_Create(Entry.szTarget, NULL, NULL, Apps[Index].Arguments)))
+            Order.Add(Entry);
+    }
+    if (Order.GetCount())
+        TaskbarPin_SaveOrder(Order);
 }

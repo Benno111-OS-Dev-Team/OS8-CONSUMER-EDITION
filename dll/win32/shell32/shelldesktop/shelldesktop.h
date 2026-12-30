@@ -59,3 +59,7 @@ DesktopVolumeChange(
     _In_ WPARAM Event,
     _In_ const struct _DEV_BROADCAST_VOLUME *Volume,
     _Inout_ PDWORD KnownDrives);
+
+HWND DesktopSidebarCreate(HWND Parent);
+BOOL DesktopSidebarReserve(HWND Sidebar, RECT *Area, RECT *Bounds, UINT Dpi);
+VOID DesktopSidebarPosition(HWND Sidebar, const RECT *Bounds, UINT Dpi);

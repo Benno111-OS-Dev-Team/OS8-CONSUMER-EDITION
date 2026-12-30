@@ -12,12 +12,56 @@
 #include <shlobj.h>
 #include <shlguid.h>
 #include <shlwapi.h>
+#include <libernt/osshelllayout.h>
 
 #define SHELL_LIMIT 30000
 #define TRAY_EXIT_EXPLORER (WM_USER + 436)
 
 static UINT TaskbarCreated;
 static BOOL TaskbarReady;
+
+static void CheckDesktopSidebar(HWND Shell)
+{
+    static const WCHAR Key[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced";
+    HMODULE Theme = LoadLibraryW(L"lnttheme.dll");
+    MONITORINFO Monitor = { sizeof(Monitor) };
+    POINT Origin = {0, 0};
+    DWORD Enabled = 1, Left = 0, Size = sizeof(DWORD);
+    OSSHELL_RECT Primary, Work, Sidebar;
+    HWND SidebarWindow;
+    RECT Bounds;
+    BOOL Expected;
+    UINT (WINAPI *GetDpi)(void);
+    if (!Theme)
+    {
+        skip("OS desktop sidebar is not available on this platform\n");
+        return;
+    }
+    FreeLibrary(Theme);
+    SidebarWindow = FindWindowExW(Shell, NULL, L"OSDesktopSidebar", NULL);
+    ok(SidebarWindow != NULL, "OS desktop sidebar child is missing\n");
+    if (!SidebarWindow || !GetMonitorInfoW(MonitorFromPoint(Origin, MONITOR_DEFAULTTOPRIMARY), &Monitor))
+        return;
+    RegGetValueW(HKEY_CURRENT_USER, Key, L"OSDesktopSidebar", RRF_RT_REG_DWORD, NULL, &Enabled, &Size);
+    Size = sizeof(DWORD);
+    RegGetValueW(HKEY_CURRENT_USER, Key, L"OSDesktopSidebarLeft", RRF_RT_REG_DWORD, NULL, &Left, &Size);
+    Primary.left = Monitor.rcWork.left;
+    Primary.top = Monitor.rcWork.top;
+    Primary.right = Monitor.rcWork.right;
+    Primary.bottom = Monitor.rcWork.bottom;
+    GetDpi = (void *)GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetDpiForSystem");
+    Expected = OsShellSidebarLayout(&Primary, GetDpi ? GetDpi() : 96, Enabled, Left, &Work, &Sidebar);
+    ok(!!IsWindowVisible(SidebarWindow) == !!Expected, "Sidebar visibility does not match preferences and monitor size\n");
+    if (Expected && GetWindowRect(SidebarWindow, &Bounds))
+    {
+        ok(Bounds.left == Sidebar.left && Bounds.top == Sidebar.top &&
+           Bounds.right == Sidebar.right && Bounds.bottom == Sidebar.bottom,
+           "Unexpected sidebar bounds %ld,%ld-%ld,%ld\n",
+           Bounds.left, Bounds.top, Bounds.right, Bounds.bottom);
+        ok(GetDlgItem(SidebarWindow, 100) != NULL && GetDlgItem(SidebarWindow, 113) != NULL,
+           "Sidebar shortcut buttons are missing\n");
+    }
+}
 
 START_TEST(DesktopShellWindow)
 {
@@ -35,6 +79,7 @@ START_TEST(DesktopShellWindow)
         skip("No shell is running\n");
         return;
     }
+    CheckDesktopSidebar(Shell);
     Result = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
     ok(Result == S_OK, "CoInitializeEx returned 0x%08lx\n", Result);
     Result = CoCreateInstance(&CLSID_ShellWindows, NULL, CLSCTX_LOCAL_SERVER, &IID_IShellWindows, (void **)&Windows);

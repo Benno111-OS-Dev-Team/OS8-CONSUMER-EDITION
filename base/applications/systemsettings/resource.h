@@ -925,3 +925,9 @@
 #define IDS_NET_INTERNET               1055
 #define IDS_NET_COUNT                  1056
 #define IDR_OPENH264_LICENSE           2001
+
+#define IDS_OS_SIDEBAR_GROUP           1080
+#define IDS_OS_SIDEBAR_VISIBLE         1081
+#define IDS_OS_SIDEBAR_VISIBLE_DESC    1082
+#define IDS_OS_SIDEBAR_LEFT            1083
+#define IDS_OS_SIDEBAR_LEFT_DESC       1084

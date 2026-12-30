@@ -144,3 +144,8 @@ host_c_test(NAME explorer.full_screen_taskbars SOURCE t_full_screen_taskbars.cpp
                      ${CMAKE_CURRENT_BINARY_DIR}
             DEFINES _ATL_NO_EXCEPTIONS
             OPTIONS -fno-access-control)
+
+add_executable(explorer_os_shell_layout t_os_shell_layout.c)
+target_include_directories(explorer_os_shell_layout PRIVATE "${REACTOS_HOST_SOURCE_ROOT}/sdk/include")
+target_compile_options(explorer_os_shell_layout PRIVATE -Wall -Wextra -Werror)
+add_test(NAME explorer.os_shell_layout COMMAND explorer_os_shell_layout)

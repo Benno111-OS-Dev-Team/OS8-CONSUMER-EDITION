@@ -1601,6 +1601,10 @@ LayoutPanels(const std::string &Script, std::vector<LayoutPanel> &Panels)
         }
         for (auto It = std::sregex_iterator(Script.begin(), Script.end(), Widget); It != std::sregex_iterator(); ++It)
             Panel.Widgets.push_back((*It)[1].matched ? (*It)[1].str() : (*It)[2].str());
+        if (Panel.Layout.Location == LntPanelBottom && Panel.Layout.LengthMode == LntPanelLengthFill &&
+            Panel.Layout.Height >= LNT_PANEL_HEIGHT_MIN && Panel.Layout.Height <= LNT_PANEL_HEIGHT_MAX &&
+            std::find(Panel.Widgets.begin(), Panel.Widgets.end(), "org.kde.plasma.icontasks") != Panel.Widgets.end())
+            Panel.Layout.Flags |= LNT_PANEL_ICON_TASKBAR;
         Panels.push_back(Panel);
     }
 }
@@ -1647,7 +1651,7 @@ ApplyPanelOptions(LNT_PANEL_LAYOUT &Layout)
     const bool HasLength = ReadOption(LntOptionPanelLength, Length);
     const bool HasHeight = ReadOption(LntOptionPanelHeight, Height);
 
-    if (LntPanelIsDock(&Layout))
+    if (Layout.LengthMode == LntPanelLengthFit && LntPanelIsDock(&Layout))
         Layout.Flags |= LNT_PANEL_THEME_DOCK;
     if (!HasAlignment && !HasLength && !HasHeight)
         return false;
@@ -1671,22 +1675,25 @@ ActivePanel(std::vector<LayoutPanel> &Panels, LNT_PANEL_LAYOUT &Layout)
     std::string Script;
     std::wstring Id;
     bool Described = false;
+    bool HasLayout = ReadSelection(LNT_THEME_VALUE_LAYOUT, Id);
+    if (HasLayout && Id == LNT_LAYOUT_CLASSIC)
+        return false;
+    bool HasScript = ActiveLayoutScript(Script);
+    if (!HasScript && ((HasLayout && Id == LNT_LAYOUT_DEFAULT) ||
+                       (!HasLayout && !ReadSelection(LNT_THEME_VALUE_GLOBAL, Id))))
+        HasScript = ReadLayoutScript(L"org.libernt.default", Script);
 
     Layout.Location = LntPanelBottom;
     Layout.LengthMode = LntPanelLengthFill;
     Layout.Alignment = LntPanelAlignCenter;
     Layout.Height = 0;
     Layout.Flags = 0;
-    if (ActiveLayoutScript(Script))
+    if (HasScript)
     {
         CachedLayoutPanels(Script, Panels);
         Described = !Panels.empty() || Script.find("org.kde.plasma.desktop.defaultPanel") != std::string::npos;
         if (!Panels.empty())
             Layout = Panels[0].Layout;
-    }
-    else if (ReadSelection(LNT_THEME_VALUE_LAYOUT, Id) && Id == LNT_LAYOUT_CLASSIC)
-    {
-        return false;
     }
     return ApplyPanelOptions(Layout) || Described;
 }

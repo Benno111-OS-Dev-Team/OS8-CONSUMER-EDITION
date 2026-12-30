@@ -98,6 +98,7 @@ class CDesktopBrowser :
 private:
     HACCEL m_hAccel;
     HWND m_hWndShellView;
+    HWND m_hWndSidebar;
     HWND m_hWndRaised;
     BOOL m_bRaised;
     CComPtr<IShellDesktopTray> m_Tray;
@@ -258,6 +259,7 @@ public:
     LRESULT OnSize(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL &bHandled);
     LRESULT OnSettingChange(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL &bHandled);
     LRESULT OnDisplayChange(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL &bHandled);
+    LRESULT OnDpiChanged(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL &bHandled);
     LRESULT OnClose(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL &bHandled);
     LRESULT OnOpenNewWindow(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL &bHandled);
     LRESULT OnCommand(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL &bHandled);
@@ -279,6 +281,7 @@ BEGIN_MSG_MAP(CBaseBar)
     MESSAGE_HANDLER(WM_SYSCOLORCHANGE, OnSettingChange)
     MESSAGE_HANDLER(WM_SETTINGCHANGE, OnSettingChange)
     MESSAGE_HANDLER(WM_DISPLAYCHANGE, OnDisplayChange)
+    MESSAGE_HANDLER(WM_DPICHANGED, OnDpiChanged)
     MESSAGE_HANDLER(WM_CLOSE, OnClose)
     MESSAGE_HANDLER(WM_EXPLORER_OPEN_NEW_WINDOW, OnOpenNewWindow)
     MESSAGE_HANDLER(WM_COMMAND, OnCommand)
@@ -402,6 +405,7 @@ END_CONNECTION_POINT_MAP()
 CDesktopBrowser::CDesktopBrowser():
     m_hAccel(NULL),
     m_hWndShellView(NULL),
+    m_hWndSidebar(NULL),
     m_hWndRaised(NULL),
     m_bRaised(FALSE),
     m_hwndChangeNotifyServer(NULL),
@@ -956,7 +960,8 @@ HRESULT CDesktopBrowser::_Resize()
     HWND hwndListView = FindWindowExW(m_hWndShellView, NULL, WC_LISTVIEW, NULL);
     const BOOL bLate = m_pUnmoved != NULL;
     BOOL bMoved = FALSE;
-    RECT rcView;
+    RECT rcView, SidebarBounds;
+    UINT Dpi = GetDpiForSystem();
 
     if (GetSystemMetrics(SM_CMONITORS) > 1)
     {
@@ -973,6 +978,8 @@ HRESULT CDesktopBrowser::_Resize()
     EnumDisplayMonitors(NULL, NULL, CollectWorkArea, (LPARAM)&WorkAreas);
     for (UINT i = 0; i < WorkAreas.Count; i++)
         OffsetRect(&WorkAreas.Areas[i], -rcNewSize.left, -rcNewSize.top);
+    BOOL SidebarVisible = WorkAreas.Count && DesktopSidebarReserve(m_hWndSidebar, &WorkAreas.Areas[0],
+                                                                    &SidebarBounds, Dpi);
     /* Without a monitor the icons wait where they are for the next one */
     if (m_WorkAreas.Count && !WorkAreas.Count)
         return S_FALSE;
@@ -985,7 +992,7 @@ HRESULT CDesktopBrowser::_Resize()
                 _LoadIconLayouts();
             _ForgetMovedIcons(hwndListView);
         }
-        if (WorkAreas.Count > 1)
+        if (WorkAreas.Count > 1 || SidebarVisible)
             ::SendMessageW(hwndListView, LVM_SETWORKAREAS, WorkAreas.Count, (LPARAM)WorkAreas.Areas);
         else
             ::SendMessageW(hwndListView, LVM_SETWORKAREAS, 0, 0);
@@ -1002,6 +1009,7 @@ HRESULT CDesktopBrowser::_Resize()
         ::MoveWindow(m_hWndRaised, rcNewSize.left, rcNewSize.top, rcNewSize.right - rcNewSize.left, rcNewSize.bottom - rcNewSize.top, TRUE);
     ::GetWindowRect(m_hWndShellView, &rcView);
     ::MoveWindow(m_hWndShellView, 0, 0, rcNewSize.right - rcNewSize.left, rcNewSize.bottom - rcNewSize.top, TRUE);
+    DesktopSidebarPosition(m_hWndSidebar, SidebarVisible ? &SidebarBounds : NULL, Dpi);
     if (bMoved)
     {
         /* The view places the icons outside the work areas when its size changes */
@@ -1097,6 +1105,8 @@ void CDesktopBrowser::_SwapParents(HWND hwndFrom, HWND hwndTo)
         ::SetParent(hwndChild, hwndTo);
         hwndChild = hwndNext;
     }
+    if (m_hWndSidebar && ::GetParent(m_hWndSidebar) == hwndTo)
+        ::SetWindowPos(m_hWndSidebar, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 }
 
 void CDesktopBrowser::_Raise(BOOL bRaise)
@@ -1187,6 +1197,7 @@ HRESULT CDesktopBrowser::Initialize(IShellDesktopTray *ShellDesk)
     if (FAILED_UNEXPECTEDLY(hRet))
         return hRet;
 
+    m_hWndSidebar = DesktopSidebarCreate(m_hWnd);
     _Resize();
 
     HWND hwndListView = FindWindowExW(m_hWndShellView, NULL, WC_LISTVIEW, NULL);
@@ -1972,7 +1983,7 @@ LRESULT CDesktopBrowser::OnSize(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL &b
 
 LRESULT CDesktopBrowser::OnSettingChange(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL &bHandled)
 {
-    if (uMsg == WM_SETTINGCHANGE /* == WM_WININICHANGE */ &&
+    if (uMsg == WM_SETTINGCHANGE /* == WM_WININICHANGE */ && lParam &&
         lstrcmpiW((LPCWSTR)lParam, L"Environment") == 0)
     {
         LPVOID lpEnvironment;
@@ -1980,12 +1991,15 @@ LRESULT CDesktopBrowser::OnSettingChange(UINT uMsg, WPARAM wParam, LPARAM lParam
     }
     SHSettingsChanged((LPCVOID)wParam, (PCWSTR)lParam); // Invalidate cached restrictions
 
-    if (uMsg == WM_SETTINGCHANGE && wParam == SPI_SETWORKAREA && m_hWndShellView != NULL)
+    if (uMsg == WM_SETTINGCHANGE && m_hWndShellView != NULL &&
+        (wParam == SPI_SETWORKAREA || (lParam && !lstrcmpiW((PCWSTR)lParam, L"OSDesktopSidebar"))))
     {
         _Resize();
     }
     if (uMsg == WM_SETTINGCHANGE && wParam == SPI_SETDESKWALLPAPER)
         ScheduleSlideshow();
+    if (m_hWndSidebar)
+        ::RedrawWindow(m_hWndSidebar, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
 
     if (m_hWndShellView)
     {
@@ -1993,6 +2007,13 @@ LRESULT CDesktopBrowser::OnSettingChange(UINT uMsg, WPARAM wParam, LPARAM lParam
         ::SendMessageW(m_hWndShellView, uMsg, wParam, lParam);
     }
 
+    return 0;
+}
+
+LRESULT CDesktopBrowser::OnDpiChanged(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL &bHandled)
+{
+    if (m_hWndShellView)
+        _Resize();
     return 0;
 }
 

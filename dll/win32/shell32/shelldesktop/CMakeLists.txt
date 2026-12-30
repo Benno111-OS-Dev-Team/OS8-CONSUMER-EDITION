@@ -8,6 +8,7 @@ add_definitions(
 list(APPEND SOURCE
     notifyserver.cpp
     CDesktopBrowser.cpp
+    sidebar.cpp
     CDirectoryWatcher.cpp
     CDirectoryList.cpp
     dde.cpp

@@ -239,7 +239,7 @@ AddTaskbarLayout(PageBuilder &page)
         { LntTrayRightCorner, IDS_OPT_TRAY_RIGHT },
         { LntTrayLeftCorner, IDS_OPT_TRAY_LEFT },
     };
-    static const ULONG Heights[] = { 48, 52, 56, 60, 66, 72, 80, 88, 96 };
+    static const ULONG Heights[] = { 48, 52, 56, 60, 66, 70, 72, 80, 88, 96 };
     std::vector<std::pair<ULONG, std::wstring>> Sizes, Columns, Rows;
 
     page.Group(Str(IDS_OPT_LAYOUT_GROUP));
@@ -1011,6 +1011,22 @@ BuildTaskbar(PageBuilder &page)
     bar.hWnd = FindWindowW(L"Shell_TrayWnd", NULL);
     state = page.Indexing ? 0 : SHAppBarMessage(ABM_GETSTATE, &bar);
     AddTaskbarLayout(page);
+
+    page.Group(Str(IDS_OS_SIDEBAR_GROUP));
+    page.Toggle(Str(IDS_OS_SIDEBAR_VISIBLE), Str(IDS_OS_SIDEBAR_VISIBLE_DESC), L"desktop_20_regular",
+                ReadDword(HKEY_CURRENT_USER, ADVANCED_KEY, L"OSDesktopSidebar", 1) != 0,
+                [](int on)
+                {
+                    WriteDword(HKEY_CURRENT_USER, ADVANCED_KEY, L"OSDesktopSidebar", on != 0);
+                    BroadcastSetting(L"OSDesktopSidebar");
+                });
+    page.Toggle(Str(IDS_OS_SIDEBAR_LEFT), Str(IDS_OS_SIDEBAR_LEFT_DESC), L"arrow_move_20_regular",
+                ReadDword(HKEY_CURRENT_USER, ADVANCED_KEY, L"OSDesktopSidebarLeft", 0) != 0,
+                [](int on)
+                {
+                    WriteDword(HKEY_CURRENT_USER, ADVANCED_KEY, L"OSDesktopSidebarLeft", on != 0);
+                    BroadcastSetting(L"OSDesktopSidebar");
+                });
 
     page.Group(Str(IDS_TASKBAR_BEHAVIORS));
     page.Toggle(Str(IDS_AUTOHIDE), Str(IDS_AUTOHIDE_DESC), L"panel_bottom_20_regular", (state & ABS_AUTOHIDE) != 0,

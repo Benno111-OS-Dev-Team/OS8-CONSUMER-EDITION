@@ -7,6 +7,7 @@
 
 #include "precomp.h"
 #include <browseui_undoc.h>
+#include "taskbarpin.h"
 
 #define WINLOGON_KEY L"Software\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon"
 
@@ -186,6 +187,7 @@ RunShell(VOID)
     Hidden = HideMinimizedWindows(&Minimized);
     g_TaskbarSettings.Load();
     Autostart_RunMachineOnce();
+    TaskbarPin_SeedDefaults();
 
     if (FAILED(CreateTrayWindow(&Tray)) || !Tray)
     {
