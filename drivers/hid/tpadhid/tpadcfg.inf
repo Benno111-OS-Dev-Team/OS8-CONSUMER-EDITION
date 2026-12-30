@@ -45,7 +45,7 @@ ServiceBinary = %12%\kbdclass.sys
 LoadOrderGroup = Keyboard Class
 
 [Strings]
-LiberNT = "OS 8 Project"
+LiberNT = "OS Project"
 StdMfg = "(Standard keyboards)"
 TpadCfg.DeviceDesc = "HID Touchpad Gesture Keys"
-TpadHid.ServiceDesc = "OS 8 HID Precision Touchpad Driver"
+TpadHid.ServiceDesc = "OS HID Precision Touchpad Driver"

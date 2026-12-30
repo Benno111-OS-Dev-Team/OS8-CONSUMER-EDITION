@@ -22,7 +22,7 @@ HKR, , IconPath, 0x00010000, "%%SystemRoot%%\System32\setupapi.dll,-70"
 
 [Strings]
 ; Non-localizable
-LiberNT = "OS 8 Project"
+LiberNT = "OS Project"
 
 ; Localizable
 ExtensionClassName = "Extensions"

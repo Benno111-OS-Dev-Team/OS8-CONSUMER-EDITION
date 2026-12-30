@@ -163,9 +163,9 @@
 // Company and Trademarks
 //
 #define VER_COMPANYNAME_STR                 \
-    "OS 8 Project"
+    "OS Project"
 #define VER_PRODUCTNAME_STR                 \
-    "OS 8 Operating System"
+    "OS"
 #define VER_LEGALTRADEMARKS_STR             \
     "ReactOS is a registered trademark of ReactOS Deutschland e.V."
 

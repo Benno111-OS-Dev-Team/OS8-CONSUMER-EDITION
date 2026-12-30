@@ -35,6 +35,6 @@ ServiceBinary = %12%\acpidev.sys
 LoadOrderGroup = Extended Base
 
 [Strings]
-LiberNT = "OS 8 Project"
+LiberNT = "OS Project"
 AcpiDev.DeviceDesc = "ACPI Devices driver"
-AcpiDev.ServiceDesc = "OS 8 ACPI Devices Driver"
+AcpiDev.ServiceDesc = "OS ACPI Devices Driver"

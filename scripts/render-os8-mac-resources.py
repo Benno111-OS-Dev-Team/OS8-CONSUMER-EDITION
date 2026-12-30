@@ -50,7 +50,7 @@ def build_label(scale):
     width, height = 48 * scale, 12 * scale
     gray = magick("-size", f"{width}x{height}", "xc:white", "-font", FONT,
                   "-pointsize", 11 * scale, "-fill", "black", "-gravity", "center",
-                  "-annotate", "+0+0", "OS 8", "-depth", 8, "GRAY:-")
+                  "-annotate", "+0+0", "OS", "-depth", 8, "GRAY:-")
     assert len(gray) == width * height
     palette = bytes.fromhex("00 f6 f7 2a f8 f9 55 fa fb 80 fc fd ab fe ff d6")
     pixels = bytes(palette[(255 - value + 8) // 17] for value in gray)
@@ -62,4 +62,4 @@ if __name__ == "__main__":
     (OUT / "VolumeIcon.icns").write_bytes(build_icon())
     (OUT / "disk_label").write_bytes(build_label(1))
     (OUT / "disk_label_2x").write_bytes(build_label(2))
-    (OUT / "disk_label.contentDetails").write_bytes(b"OS 8")
+    (OUT / "disk_label.contentDetails").write_bytes(b"OS")

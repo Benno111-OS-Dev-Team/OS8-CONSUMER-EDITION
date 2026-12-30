@@ -108,7 +108,7 @@ ServiceBinary = %12%\hdaudbus.sys
 LoadOrderGroup = Extended Base
 
 [Strings]
-LiberNT = "OS 8"
-Disk = "OS 8 Installation Media"
+LiberNT = "OS"
+Disk = "OS Installation Media"
 HdAudio.DeviceDesc = "High Definition Audio Controller"
 HdAudBus.ServiceDesc = "High Definition Audio Bus Driver"

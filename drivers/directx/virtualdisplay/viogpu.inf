@@ -37,10 +37,10 @@ ServiceBinary=%12%\viogpu.sys
 LoadOrderGroup=Video
 
 [Strings]
-LiberNT="OS 8 Project"
+LiberNT="OS Project"
 StdMfg="(Standard display types)"
 viogpu.DeviceDesc="VirtIO GPU (2D)"
-viogpu.ServiceDesc="OS 8 VirtIO GPU (2D) Driver"
+viogpu.ServiceDesc="OS VirtIO GPU (2D) Driver"
 REG_MULTI_SZ=0x00010000
 REG_DWORD=0x00010001
 REG_SZ=0x00000000

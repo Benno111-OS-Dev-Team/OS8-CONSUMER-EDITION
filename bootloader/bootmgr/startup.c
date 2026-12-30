@@ -27,17 +27,17 @@ static PCSTR BmStartupNames[] =
 
 static PCSTR BmStartupDescriptions[] =
 {
-    "Starts OS 8 with only the drivers it needs to reach the desktop. Use it when OS 8 "
+    "Starts OS with only the drivers it needs to reach the desktop. Use it when OS "
     "stops starting after a driver was installed, then remove or disable that driver.",
     "Like Safe mode, with the network drivers and services as well.",
-    "Starts OS 8 with the kernel debugger. The log shows on the screen and goes to a log file, "
+    "Starts OS with the kernel debugger. The log shows on the screen and goes to a log file, "
     "the serial port and the network cable without encryption. A debugger at the other end can "
-    "read it and break in. OS 8 maintainers have one.",
-    "Like Debugging but OS 8 only opens the disk it starts from. Other disks stay offline and "
+    "read it and break in. OS maintainers have one.",
+    "Like Debugging but OS only opens the disk it starts from. Other disks stay offline and "
     "read-only even if you plug them in later. Nothing on them can be read or changed. When "
-    "OS 8 runs from memory it opens no disk at all.",
+    "OS runs from memory it opens no disk at all.",
 #ifdef REMOTE_ASSISTANCE
-    "Lets an OS 8 maintainer connect to this computer to help you. The debugger joins the "
+    "Lets an OS maintainer connect to this computer to help you. The debugger joins the "
     "network and opens an encrypted session. The key to join it shows on the screen. Anyone "
     "with the key controls this PC. Give it only to a maintainer."
 #endif

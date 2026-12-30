@@ -10,6 +10,7 @@
 
 #include <win32k.h>
 #include <libernt/buildstamp.h>
+#include <libernt/buildno.h>
 #include <ndk/inbvfuncs.h>
 DBG_DEFAULT_CHANNEL(UserDesktop);
 
@@ -498,14 +499,6 @@ IntQueryNetworkAssistanceKey(OUT PWSTR pwszText,
 }
 #endif
 
-#if DBG
-#define LIBERNT_BUILD_FLAVOUR L"debug"
-#else
-#define LIBERNT_BUILD_FLAVOUR L"release"
-#endif
-
-#define LIBERNT_BUILD_HEADING L"LiberNT " LIBERNT_BUILD_FLAVOUR L" build"
-
 static NTSTATUS
 GetSystemVersionString(OUT PWSTR pwszzVersion,
                        IN SIZE_T cchDest,
@@ -518,8 +511,8 @@ GetSystemVersionString(OUT PWSTR pwszzVersion,
     Status = RtlStringCchCopyW(pwszzVersion,
                                cchDest,
                                InSafeMode
-                                   ? LIBERNT_BUILD_HEADING L" " LIBERNT_BUILD_STAMP_W L"\n"
-                                   : LIBERNT_BUILD_HEADING L"\n" LIBERNT_BUILD_STAMP_W L"\n");
+                                   ? OS_BUILD_HEADING_W L" - " OS_BUILD_QUALIFIER_W L" - " LIBERNT_BUILD_STAMP_W L"\n"
+                                   : OS_BUILD_HEADING_W L"\n" OS_BUILD_QUALIFIER_W L" - " LIBERNT_BUILD_STAMP_W L"\n");
     if (!NT_SUCCESS(Status))
     {
         /* General failure, NULL-terminate the string */

@@ -48,7 +48,7 @@ typedef const WCHAR *PCWSTR;
 #define UPDATE_STAGE_REQUEST L"upgrade.ini"
 #define HOST_IMAGE_PATH L"\\$LiberNT.~BT\\OS8.iso"
 #define UPGRADE_INVENTORY_PATH L"inventory.txt"
-#define HOST_SETUP_DESCRIPTION L"OS 8 Setup"
+#define HOST_SETUP_DESCRIPTION L"OS Setup"
 
 #include "../../../base/setup/libernt/upgrade_policy.h"
 
@@ -212,6 +212,8 @@ static void CheckStage(enum FAILURE Mode, int Firmware, DWORD Expected)
 
 int main(void)
 {
+    assert(UpgradeProductFromName(L"OS") == UpgradeProductOS8);
+    assert(UpgradeProductFromName(L"OS Operating System") == UpgradeProductOS8);
     assert(UpgradeProductFromName(L"OS 8 Operating System") == UpgradeProductOS8);
     assert(UpgradeProductFromName(L"LiberNT Operating System") == UpgradeProductLiberNT);
     assert(UpgradeProductFromName(L"LiberNT") == UpgradeProductLiberNT);

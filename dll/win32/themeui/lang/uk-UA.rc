@@ -16,8 +16,8 @@ BEGIN
     IDS_PUMPKIN "Гарбуз"
     IDS_RAIN "Дощовий День"
     IDS_RWB "Red, White, and Blue"
-    IDS_CLASSIC "OS 8 Класична"
-    IDS_STANDARD "OS 8 Стандартна"
+    IDS_CLASSIC "OS Класична"
+    IDS_STANDARD "OS Стандартна"
     IDS_ROSE "Троянда"
     IDS_SAND "Пісок" //Desert
     IDS_SLATE "Шифер"

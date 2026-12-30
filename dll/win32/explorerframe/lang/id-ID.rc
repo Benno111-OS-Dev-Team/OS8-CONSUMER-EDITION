@@ -91,7 +91,7 @@ BEGIN
     END
     POPUP "&Bantuan", FCIDM_MENU_HELP
     BEGIN
-        MENUITEM "&Tentang OS 8", IDM_HELP_ABOUT
+        MENUITEM "&Tentang OS", IDM_HELP_ABOUT
     END
 END
 
@@ -345,8 +345,8 @@ END
 
 STRINGTABLE
 BEGIN
-    IDS_PARSE_ADDR_ERR_TITLE "Penjelajah OS 8"
-    IDS_PARSE_ADDR_ERR_TEXT "Penjelajah OS 8 tidak menemukan '%1'. Cek pengejaannya dan coba lagi."
+    IDS_PARSE_ADDR_ERR_TITLE "Penjelajah OS"
+    IDS_PARSE_ADDR_ERR_TEXT "Penjelajah OS tidak menemukan '%1'. Cek pengejaannya dan coba lagi."
 END
 
 STRINGTABLE

@@ -103,7 +103,8 @@ RunningOnReactOS(void)
             Type == REG_SZ)
         {
             Product[ARRAYSIZE(Product) - 1] = L'\0';
-            if (wcsstr(Product, L"OS 8") != NULL)
+            if (wcscmp(Product, L"OS") == 0 || wcscmp(Product, L"OS 8 Operating System") == 0 ||
+                wcscmp(Product, L"LiberNT Operating System") == 0)
                 Cached = 1;
         }
         RegCloseKey(Key);

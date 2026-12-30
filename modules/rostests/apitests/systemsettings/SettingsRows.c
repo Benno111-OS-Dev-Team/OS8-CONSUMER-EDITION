@@ -557,7 +557,7 @@ static VOID
 TestSystemHero(VOID)
 {
     WCHAR Name[MAX_COMPUTERNAME_LENGTH + 64], Model[256], Status[128], Use[2][96], Text[256], Want[256];
-    PCWSTR TileTitle[2] = { L"LiberNT Update", L"Storage" }, TileDetail[2];
+    PCWSTR TileTitle[2] = { L"OS Update", L"Storage" }, TileDetail[2];
     LONG Width, Top, Bottom, Inner, Item[2], ItemMin[2], Size[2], TileBase[2], TileMin[2], TileSize[2];
     LONG Max[2], Min[2], TitleMax, TitleMin, DetailMax, DetailMin, TilesLeft, TileHeight = 0, DeviceHeight, Content;
     HFONT Subtitle, Body, Strong, Caption;
@@ -679,7 +679,7 @@ TestSystemHero(VOID)
         goto Done;
     ExpectShown(L"Check now", L"Open", FALSE);
     SendMessageW(Tiles.Tile[0], BM_CLICK, 0, 0);
-    ok(WaitShown() != NULL, "Clicking the update tile did not open the LiberNT Update page\n");
+    ok(WaitShown() != NULL, "Clicking the update tile did not open the OS Update page\n");
     if (ShownWindow)
     {
         RECT Action;
@@ -936,7 +936,7 @@ TestBreadcrumb(VOID)
     ok(Hook != NULL, "The page changes could not be watched\n");
     if (!Hook)
         goto Done;
-    ExpectShown(L"LiberNT Update ", NULL, TRUE);
+    ExpectShown(L"OS Update ", NULL, TRUE);
     SendMessageW(Crumbs.Tile[0], WM_KEYDOWN, VK_RETURN, 1);
     ok(WaitShown() != NULL, "Enter on the System crumb did not open the System page\n");
     {
@@ -959,7 +959,7 @@ TestBreadcrumb(VOID)
     {
         HWND Crumb = ShownWindow;
 
-        ExpectShown(L"LiberNT Update ", NULL, TRUE);
+        ExpectShown(L"OS Update ", NULL, TRUE);
         SendMessageW(Crumb, BM_CLICK, 0, 0);
         ok(WaitShown() != NULL, "Clicking the System crumb did not open the System page\n");
     }

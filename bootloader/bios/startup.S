@@ -101,7 +101,7 @@ BiosMessageA20:
 BiosMessageCpu:
     .asciz "BOOTMGR: this processor does not run 64-bit code.\r\n"
 BiosMessageLoader:
-    .asciz "BOOTMGR: not started by a LiberNT boot sector.\r\n"
+    .asciz "BOOTMGR: not started by an OS boot sector.\r\n"
 BiosMessageDisk:
     .asciz "BOOTMGR: started from a boot drive that is not a hard disk.\r\n"
 BiosMessageBootSector:

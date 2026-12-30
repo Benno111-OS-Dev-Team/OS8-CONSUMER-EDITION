@@ -40,7 +40,7 @@ AddService = , 0x00000002
 
 [Strings]
 ; Non-localizable
-LiberNT = "OS 8 Project"
+LiberNT = "OS Project"
 
 ; Localizable
 SoftwareComponentClassName = "Software components"

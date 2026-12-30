@@ -91,7 +91,7 @@ function(bootloader_bcd_store _directory)
 ${_object}\\Description\",\"Type\",0x00010001,0x10200003
 ${_object}\\Elements\\11000001\",\"Element\",0x1,${BCD_LOADER_DEVICE}
 ${_object}\\Elements\\12000002\",\"Element\",,\"${BCD_LOADER_PATH}\"
-${_object}\\Elements\\12000004\",\"Element\",,\"OS 8 (screen boot log)\"
+${_object}\\Elements\\12000004\",\"Element\",,\"OS (screen boot log)\"
 ${_object}\\Elements\\12000005\",\"Element\",,\"en-US\"
 ${_object}\\Elements\\16000009\",\"Element\",0x1,00
 ${_object}\\Elements\\16000060\",\"Element\",0x1,01
@@ -173,11 +173,11 @@ bootloader_bcd_store(${CMAKE_CURRENT_BINARY_DIR})
 
 include(${REACTOS_SOURCE_DIR}/media/boot/mac_resources.cmake)
 os8_mac_fatten_args(_mac_fatten_files EFI/BOOT EFI/LiberNT/Boot)
-set(_esp_label LIBERNT)
+set(_esp_label OS)
 set(_media_label EFIBOOT)
 if(OS8_MAC_RESOURCES)
-    set(_esp_label "OS 8")
-    set(_media_label "OS 8")
+    set(_esp_label "OS")
+    set(_media_label "OS")
 endif()
 
 add_custom_command(
@@ -284,7 +284,7 @@ function(bootloader_media _target _directory _image)
             -P ${CMAKE_CURRENT_SOURCE_DIR}/medialist.cmake
         COMMAND native-mkisofs -quiet -o ${_image}
             -iso-level 4 -relaxed-filenames
-            -publisher "OS 8 Project" -preparer "OS 8 Project" -volid OS8 -volset OS8
+            -publisher "OS Project" -preparer "OS Project" -volid OS8 -volset OS8
             ${_bios_boot_options}
             -eltorito-platform efi -eltorito-boot efi/efisys.bin -no-emul-boot
             -hide boot.catalog
@@ -434,7 +434,7 @@ if(_standard_signature)
 ${_object}\\Description\",\"Type\",0x00010001,0x10200003
 ${_object}\\Elements\\11000001\",\"Element\",0x1,${BCD_BOOT_DEVICE}
 ${_object}\\Elements\\12000002\",\"Element\",,\"\\EFI\\LiberNT\\Boot\\${BOOTLOADER_OS_LOADER}\"
-${_object}\\Elements\\12000004\",\"Element\",,\"OS 8 (HTTP disk image)\"
+${_object}\\Elements\\12000004\",\"Element\",,\"OS (HTTP disk image)\"
 ${_object}\\Elements\\12000005\",\"Element\",,\"en-US\"
 ${_object}\\Elements\\14000006\",\"Element\",0x10000,\"{6efb52bf-1766-41db-a6b3-0ee5eff72bd7}\"
 ${_object}\\Elements\\16000009\",\"Element\",0x1,00

@@ -1636,7 +1636,7 @@ OslUndoInstall(
 
     FwPrint(L"INSTALL: the update did not finish; restoring the %lu files it changed.\r\n", Install->Backups.Count);
     Install->Stage = "rollback";
-    Install->Activity = L"Restoring the previous OS 8";
+    Install->Activity = L"Restoring the previous OS";
     Install->TotalBytes = Install->Backups.Count;
     OslRestoreFiles(Install);
 
@@ -1841,7 +1841,7 @@ OslVerifyImage(
         if (Percent != Shown)
         {
             Shown = Percent;
-            FwPrint(L"\rChecking the OS 8 update... %lu%%", Percent);
+            FwPrint(L"\rChecking the OS update... %lu%%", Percent);
         }
     }
     BlSha256Final(&Context, Digest);
@@ -1898,7 +1898,7 @@ OslInstallOpenedImage(
 
     if (!OslIndexImage(Install))
     {
-        FwPrint(L"INSTALL: %hs is not an OS 8 image; starting the installed system.\r\n", ImagePath);
+        FwPrint(L"INSTALL: %hs is not an OS image; starting the installed system.\r\n", ImagePath);
         OslFail(Install, "image", STATUS_FILE_CORRUPT_ERROR);
         return;
     }
@@ -2055,7 +2055,7 @@ OslInstallImage(
     if (Name)
         RtlStringCbCopyNA(Install->StageRoot, sizeof(Install->StageRoot), ImagePath, Name + 1 - ImagePath);
     Install->Percent = MAXULONG;
-    Install->Activity = L"Installing OS 8";
+    Install->Activity = L"Installing OS";
     Install->Buffer = FwAllocatePages(OSL_INSTALL_CHUNK);
 
     Status = NtfsBlMount(OsDevice);

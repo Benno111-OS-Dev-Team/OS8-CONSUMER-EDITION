@@ -7,7 +7,7 @@
     processorArchitecture="*"
     version="1.0.0.0"
     type="win32"/>
-<description>LiberNT Optimize Drives</description>
+<description>OS Optimize Drives</description>
 <dependency>
     <dependentAssembly>
         <assemblyIdentity

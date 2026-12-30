@@ -45,7 +45,7 @@ LoadOrderGroup=Extended Base
 brcml2intc.sys=1
 
 [Strings]
-LiberNT="OS 8 Project"
+LiberNT="OS Project"
 BrcmL2.DeviceDesc="Broadcom Always-On L2 Interrupt Controller"
-BrcmL2.ServiceDesc="OS 8 Broadcom L2 Interrupt Controller Driver"
-DiskName="OS 8 Installation Media"
+BrcmL2.ServiceDesc="OS Broadcom L2 Interrupt Controller Driver"
+DiskName="OS Installation Media"

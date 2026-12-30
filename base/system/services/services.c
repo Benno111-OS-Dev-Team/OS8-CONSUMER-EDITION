@@ -127,7 +127,7 @@ CheckForLiveCD(VOID)
 
     if (dwSetupInProgress == 1)
     {
-        DPRINT("OS 8 Setup currently in progress!\n");
+        DPRINT("OS Setup currently in progress!\n");
         ScmSetupInProgress = TRUE;
     }
 

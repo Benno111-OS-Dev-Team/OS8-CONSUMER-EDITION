@@ -35,6 +35,6 @@ ServiceBinary = %12%\acpitime.sys
 LoadOrderGroup = Extended Base
 
 [Strings]
-LiberNT = "OS 8 Project"
+LiberNT = "OS Project"
 AcpiTime.DeviceDesc = "ACPI Wake Alarm"
-AcpiTime.ServiceDesc = "OS 8 ACPI Time and Alarm Driver"
+AcpiTime.ServiceDesc = "OS ACPI Time and Alarm Driver"

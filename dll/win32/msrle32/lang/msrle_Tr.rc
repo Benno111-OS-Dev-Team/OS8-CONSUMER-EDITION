@@ -22,7 +22,7 @@ LANGUAGE LANG_TURKISH, SUBLANG_DEFAULT
 
 STRINGTABLE
 {
-	IDS_NAME	"OS 8 MS-RLE"
-	IDS_DESCRIPTION	"OS 8 MS-RLE Video Kodeki"
-	IDS_ABOUT       "OS 8 MS-RLE Video Kodeki\nTelif Hakkı: 2002 - Michael Günnewig"
+	IDS_NAME	"OS MS-RLE"
+	IDS_DESCRIPTION	"OS MS-RLE Video Kodeki"
+	IDS_ABOUT       "OS MS-RLE Video Kodeki\nTelif Hakkı: 2002 - Michael Günnewig"
 }

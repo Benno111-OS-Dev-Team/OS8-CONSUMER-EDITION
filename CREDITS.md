@@ -1,4 +1,6 @@
-# Credits
+# OS credits
+
+OS is based on LiberNT and the upstream ReactOS project. Their contributors and license notices are credited below.
 
 ## LiberNT
 

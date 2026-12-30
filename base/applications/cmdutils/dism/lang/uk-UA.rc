@@ -13,7 +13,7 @@ BEGIN
     IDS_OPTION_REQUIRED "У командному рядку відсутній обов’язковий параметр.\nПереконайтеся, що вказано %s або %s.\n"
     IDS_IMAGE_NOT_FOUND "Указаний образ не існує у вказаному контейнері образів.\nСпочатку перевірте наявні образи в контейнері.\n"
     IDS_INVALID_ARGUMENTS "Під час обробки команди сталася помилка.\nПереконайтеся, що аргументи командного рядка правильні. Додаткові відомості наведено у файлі журналу.\n"
-    IDS_UNSUPPORTED_COMMAND "Команда /%s недоступна в OS 8 DISM.\n"
+    IDS_UNSUPPORTED_COMMAND "Команда /%s недоступна в OS DISM.\n"
 END
 
 STRINGTABLE
@@ -241,7 +241,7 @@ BEGIN
       DISM.exe /Cleanup-Mountpoints\n\
 \n"
     IDS_HELP_SERVICING "\n\
-ПАРАМЕТРИ ОБСЛУГОВУВАННЯ WINDOWS (НЕДОСТУПНІ В LIBERNT):\n\
+ПАРАМЕТРИ ОБСЛУГОВУВАННЯ WINDOWS (НЕДОСТУПНІ В OS):\n\
 \n\
   /Image:<шлях>            - Вибирає автономну інсталяцію Windows.\n\
   /Online                  - Вибирає запущену інсталяцію Windows.\n\

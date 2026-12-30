@@ -617,12 +617,11 @@ static VOID GetSystemRelease(HWND hwnd)
     static const WCHAR szKey[] = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
     WCHAR szVersion[32], szBuild[16], szLab[256], szText[256];
     PWSTR Hash, Revision, Compiler, Scan;
-    PCSTR Arch, ArchEnd;
     DWORD cbData, dwUbr;
 
     cbData = sizeof(szVersion);
-    if (RegGetValueW(HKEY_LOCAL_MACHINE, szKey, L"DisplayVersion", RRF_RT_REG_SZ, NULL, szVersion, &cbData) != ERROR_SUCCESS)
-        szVersion[0] = UNICODE_NULL;
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, szKey, L"CompatibilityDisplayVersion", RRF_RT_REG_SZ, NULL, szVersion, &cbData) != ERROR_SUCCESS)
+        StringCchCopyW(szVersion, _countof(szVersion), L"24H2");
     cbData = sizeof(szBuild);
     if (RegGetValueW(HKEY_LOCAL_MACHINE, szKey, L"CurrentBuild", RRF_RT_REG_SZ, NULL, szBuild, &cbData) != ERROR_SUCCESS)
         szBuild[0] = UNICODE_NULL;
@@ -664,11 +663,7 @@ static VOID GetSystemRelease(HWND hwnd)
     if (Scan)
         *Scan = L'-';
 
-    Arch = strchr(KERNEL_VERSION_STR, '-');
-    Arch = Arch ? Arch + 1 : KERNEL_VERSION_STR;
-    ArchEnd = strchr(Arch, '-');
-    StringCchPrintfW(szText, _countof(szText), L" %s-%.*S", szLab,
-                     ArchEnd ? (INT)(ArchEnd - Arch) : (INT)strlen(Arch), Arch);
+    StringCchPrintfW(szText, _countof(szText), L" %s-%S", szLab, OS_BUILD_ARCH);
     AppendDlgItemText(hwnd, IDC_ROSBUILD, szText);
 }
 

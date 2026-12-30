@@ -25,8 +25,8 @@ static BOOL format_branding(const WCHAR *format, const WCHAR *product, WCHAR *ou
     {
         { L"%WINDOWS_LONG%", product },
         { L"%WINDOWS_PRODUCT%", product },
-        { L"%WINDOWS_SHORT%", L"OS 8" },
-        { L"%WINDOWS_GENERIC%", L"OS 8" },
+        { L"%WINDOWS_SHORT%", L"OS" },
+        { L"%WINDOWS_GENERIC%", L"OS" },
     };
     SIZE_T written = 0;
 
@@ -99,7 +99,7 @@ WCHAR *WINAPI BrandingFormatString(const WCHAR *format)
         return NULL;
 
     name = get_product_name();
-    product = name ? name : L"OS 8";
+    product = name ? name : L"OS";
     if (format_branding(format, product, NULL, &count))
     {
         result = GlobalAlloc(GMEM_FIXED, count * sizeof(*result));

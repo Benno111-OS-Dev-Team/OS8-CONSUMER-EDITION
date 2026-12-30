@@ -68,12 +68,12 @@ struct SchemeSource
    published values of those palettes, and the Campbell schemes those of Windows Terminal. */
 const SchemeSource BuiltInSchemes[] =
 {
-    { L"OS 8 Dark", RGB(0xD4, 0xD8, 0xDF), RGB(0x14, 0x17, 0x1D), RGB(0xE8, 0xEA, 0xEE), RGB(0x34, 0x45, 0x60),
+    { L"OS Dark", RGB(0xD4, 0xD8, 0xDF), RGB(0x14, 0x17, 0x1D), RGB(0xE8, 0xEA, 0xEE), RGB(0x34, 0x45, 0x60),
       { RGB(0x14, 0x17, 0x1D), RGB(0xE0, 0x5A, 0x55), RGB(0x5F, 0xB3, 0x6A), RGB(0xD2, 0xA3, 0x3C),
         RGB(0x4F, 0x8F, 0xE6), RGB(0xB4, 0x7E, 0xE0), RGB(0x3F, 0xB8, 0xC4), RGB(0xC3, 0xC8, 0xD0),
         RGB(0x5C, 0x66, 0x73), RGB(0xF2, 0x80, 0x7A), RGB(0x84, 0xD0, 0x8C), RGB(0xEB, 0xC3, 0x63),
         RGB(0x7D, 0xB3, 0xF5), RGB(0xD0, 0xA6, 0xF2), RGB(0x6E, 0xD6, 0xDE), RGB(0xF2, 0xF4, 0xF7) } },
-    { L"OS 8 Light", RGB(0x2A, 0x2E, 0x35), RGB(0xFB, 0xFB, 0xFC), RGB(0x1F, 0x23, 0x29), RGB(0xBD, 0xD5, 0xF5),
+    { L"OS Light", RGB(0x2A, 0x2E, 0x35), RGB(0xFB, 0xFB, 0xFC), RGB(0x1F, 0x23, 0x29), RGB(0xBD, 0xD5, 0xF5),
       { RGB(0x2A, 0x2E, 0x35), RGB(0xC2, 0x36, 0x30), RGB(0x2F, 0x86, 0x3B), RGB(0x9A, 0x6B, 0x00),
         RGB(0x1F, 0x5F, 0xC2), RGB(0x8A, 0x45, 0xB8), RGB(0x16, 0x83, 0x8F), RGB(0xC8, 0xCC, 0xD3),
         RGB(0x6A, 0x72, 0x7E), RGB(0xE0, 0x4B, 0x44), RGB(0x3F, 0xA0, 0x4D), RGB(0xB8, 0x86, 0x14),
@@ -313,6 +313,10 @@ void ReadProfile(const Json::Value &object, Profile &profile)
     profile.StartingDirectory = GetString(object, U"startingDirectory", profile.StartingDirectory);
     profile.TabTitle = GetString(object, U"tabTitle", profile.TabTitle);
     profile.ColorScheme = GetString(object, U"colorScheme", profile.ColorScheme);
+    if (_wcsicmp(profile.ColorScheme.c_str(), L"OS 8 Dark") == 0)
+        profile.ColorScheme = L"OS Dark";
+    else if (_wcsicmp(profile.ColorScheme.c_str(), L"OS 8 Light") == 0)
+        profile.ColorScheme = L"OS Light";
     profile.FontFace = GetString(object, U"fontFace", profile.FontFace);
     profile.FontSize = GetInt(object, U"fontSize", profile.FontSize, 6, 72);
     profile.FontBold = GetBool(object, U"fontBold", profile.FontBold);
@@ -575,7 +579,7 @@ Defaults()
     cmd.Name = L"Command Prompt";
     cmd.CommandLine = L"%SystemRoot%\\System32\\cmd.exe";
     cmd.StartingDirectory = L"%USERPROFILE%";
-    cmd.ColorScheme = L"OS 8 Dark";
+    cmd.ColorScheme = L"OS Dark";
     cmd.FontFace = L"Lucida Console";
     settings.Profiles.push_back(cmd);
     MergeDetectedProfiles(settings, cmd, DetectPrograms());
@@ -753,6 +757,10 @@ Load(std::wstring *error)
             if (!object.IsObject())
                 continue;
             scheme.Name = GetString(object, U"name", L"");
+            if (_wcsicmp(scheme.Name.c_str(), L"OS 8 Dark") == 0)
+                scheme.Name = L"OS Dark";
+            else if (_wcsicmp(scheme.Name.c_str(), L"OS 8 Light") == 0)
+                scheme.Name = L"OS Light";
             if (scheme.Name.empty())
                 continue;
             ParseColor(GetString(object, U"foreground", L""), &scheme.Foreground);

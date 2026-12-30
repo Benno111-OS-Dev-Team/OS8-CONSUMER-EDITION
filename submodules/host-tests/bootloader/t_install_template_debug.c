@@ -90,6 +90,12 @@ int main(int argc, char **argv)
     memmove(ImageEntry, ImageEntry + (ImageEntry[0] == '"'), strlen(ImageEntry));
     ImageEntry[strcspn(ImageEntry, "\"")] = 0;
 
+    CHECK(Same(Element(Image, BOOTMGR, "12000004", Left, sizeof(Left)), "\"OS Boot Manager\""),
+          "the image boot manager is not branded OS");
+    CHECK(Same(Element(Template, BOOTMGR, "12000004", Right, sizeof(Right)), "\"OS Boot Manager\""),
+          "the installed boot manager is not branded OS");
+    CHECK(Same(Element(Template, ImageEntry, "12000004", Right, sizeof(Right)), "\"OS\""),
+          "the installed system's boot entry is not branded OS");
     Debug = Element(Template, ImageEntry, "260000a0", Right, sizeof(Right));
     CHECK(Debug && !strcmp(Debug, strcmp(argv[3], "ON") ? "00" : "01"),
           "the installed system has the kernel debugger %s", strcmp(argv[3], "ON") ? "on" : "off");

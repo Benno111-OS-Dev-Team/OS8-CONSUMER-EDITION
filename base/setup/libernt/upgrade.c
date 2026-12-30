@@ -171,7 +171,7 @@ AddUpgradeTarget(
     {
         LoadStringW(pSetupData->hInstance, IDS_UPGRADE_EARLIER, Target->Version, ARRAYSIZE(Target->Version));
     }
-    DPRINT1("OS 8 found on %S: %S\n", Volume->Info.DeviceName, Target->Version);
+    DPRINT1("OS found on %S: %S\n", Volume->Info.DeviceName, Target->Version);
 }
 
 ULONG

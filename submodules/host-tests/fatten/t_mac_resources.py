@@ -56,7 +56,7 @@ def check_assets():
         assert len(label) == 5 + 48*12*scale*scale
         assert set(label[5:]) <= PALETTE
         assert 0 in label[5:] and 0xd6 in label[5:]
-    assert (ASSETS / "disk_label.contentDetails").read_bytes() == b"OS 8"
+    assert (ASSETS / "disk_label.contentDetails").read_bytes() == b"OS"
 
 
 def check_media(fatten):
@@ -64,7 +64,7 @@ def check_media(fatten):
         work = Path(work)
         for sectors, variant in [(16384, []), (131072, ["fat32"])]:
             image = work / f"{sectors}.fat"
-            args = [fatten, str(image), "-format", str(sectors), *variant, "OS 8",
+            args = [fatten, str(image), "-format", str(sectors), *variant, "OS",
                     "-mkdir", "EFI", "-mkdir", "EFI/BOOT",
                     "-mkdir", "EFI/LiberNT", "-mkdir", "EFI/LiberNT/Boot"]
             pairs = [(ASSETS / "VolumeIcon.icns", ".VolumeIcon.icns")]
@@ -77,7 +77,7 @@ def check_media(fatten):
             with image.open("rb") as file:
                 boot = file.read(512)
             label_offset = 71 if variant else 43
-            assert boot[label_offset:label_offset+11] == b"OS 8       "
+            assert boot[label_offset:label_offset+11] == b"OS         "
             for source, dest in pairs:
                 output = work / "extracted"
                 subprocess.run([fatten, str(image), "-extract", dest, str(output)], check=True)
@@ -87,4 +87,4 @@ def check_media(fatten):
 if __name__ == "__main__":
     check_assets()
     check_media(sys.argv[1])
-    print("OS 8 icon, labels and FAT boot resource round trip: PASS")
+    print("OS icon, labels and FAT boot resource round trip: PASS")

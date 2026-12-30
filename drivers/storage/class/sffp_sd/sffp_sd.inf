@@ -59,8 +59,8 @@ ErrorControl   = %SERVICE_ERROR_NORMAL%
 ServiceBinary  = %12%\sffp_sd.sys
 
 [Strings]
-ROS                      = "OS 8"
-DiskName                 = "OS 8 SD Function Protocol Driver Installation Disk"
+ROS                      = "OS"
+DiskName                 = "OS SD Function Protocol Driver Installation Disk"
 SFProtocolClassName      = "SD Storage Function Protocol"
 GenManufacturer          = "(Standard SD Function Protocols)"
 ServiceDesc              = "SD Storage Function Protocol Driver"

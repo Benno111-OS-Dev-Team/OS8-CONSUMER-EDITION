@@ -6,7 +6,7 @@
     name="LiberNT.Explorer"
     type="win32"
 />
-<description>This is LiberNT Explorer</description>
+<description>This is OS Explorer</description>
 <dependency>
     <dependentAssembly>
         <assemblyIdentity

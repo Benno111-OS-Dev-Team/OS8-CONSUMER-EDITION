@@ -7,7 +7,7 @@ STRINGTABLE
 
 STRINGTABLE
 {
-2000, "OS 8 predeterminado Light"
+2000, "OS predeterminado Light"
 }
 
 STRINGTABLE
@@ -26,12 +26,12 @@ STRINGTABLE
 
 STRINGTABLE
 {
-5000, "OS 8 predeterminado"
+5000, "OS predeterminado"
 5001, "Estilo visual"
 5002, "Fundación ReactOS"
 5003, "Foxlet, basado en Lautus"
 5004, "Bajo licencia GNU/GPL 2.0, 2019"
 5005, "https://reactos.org/"
 5006, "1.0"
-5007, "Estilo visual para OS 8"
+5007, "Estilo visual para OS"
 }

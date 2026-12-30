@@ -66,7 +66,7 @@ HKR, , EventMessageFile, 0x00020000, "%%SystemRoot%%\System32\netevent.dll"
 HKR, , TypesSupported,   0x00010001, 7
 
 [Strings]
-LiberNT            = "OS 8 Project"
-Nwifi.DeviceDesc   = "OS 8 Native WiFi Filter"
-Nwifi.ServiceDesc  = "OS 8 Native WiFi Service"
+LiberNT            = "OS Project"
+Nwifi.DeviceDesc   = "OS Native WiFi Filter"
+Nwifi.ServiceDesc  = "OS Native WiFi Service"
 Nwifi.HelpText     = "Presents Native 802.11 adapters as 802.3 adapters to the TCP/IP stack"

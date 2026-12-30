@@ -16,8 +16,8 @@ BEGIN
     IDS_PUMPKIN "Labu"
     IDS_RAIN "Hari Hujan"
     IDS_RWB "Merah, Putih, dan Biru"
-    IDS_CLASSIC "OS 8 Klasik"
-    IDS_STANDARD "OS 8 Standar"
+    IDS_CLASSIC "OS Klasik"
+    IDS_STANDARD "OS Standar"
     IDS_ROSE "Mawar"
     IDS_SAND "Pasir" //Desert
     IDS_SLATE "Batu Tulis"

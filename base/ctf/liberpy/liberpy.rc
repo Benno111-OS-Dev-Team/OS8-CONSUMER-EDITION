@@ -33,24 +33,24 @@ BEGIN
     BEGIN
         BLOCK "080404B0"
         BEGIN
-            VALUE "CompanyName",      "OS 8 Project\0"
-            VALUE "FileDescription",  "OS 8 简体中文拼音输入法 (TSF TIP)\0"
+            VALUE "CompanyName",      "OS Project\0"
+            VALUE "FileDescription",  "OS 简体中文拼音输入法 (TSF TIP)\0"
             VALUE "FileVersion",      VER_PRODUCTVERSION_STR "\0"
             VALUE "InternalName",     "liberpy\0"
             VALUE "LegalCopyright",   "(C) LiberNT Contributors\0"
             VALUE "OriginalFilename", "liberpy.dll\0"
-            VALUE "ProductName",      "OS 8 Operating System\0"
+            VALUE "ProductName",      "OS Operating System\0"
             VALUE "ProductVersion",   VER_PRODUCTVERSION_STR "\0"
         END
         BLOCK "040904B0"
         BEGIN
-            VALUE "CompanyName",      "OS 8 Project\0"
-            VALUE "FileDescription",  "OS 8 Simplified Chinese Pinyin TIP\0"
+            VALUE "CompanyName",      "OS Project\0"
+            VALUE "FileDescription",  "OS Simplified Chinese Pinyin TIP\0"
             VALUE "FileVersion",      VER_PRODUCTVERSION_STR "\0"
             VALUE "InternalName",     "liberpy\0"
             VALUE "LegalCopyright",   "(C) LiberNT Contributors\0"
             VALUE "OriginalFilename", "liberpy.dll\0"
-            VALUE "ProductName",      "OS 8 Operating System\0"
+            VALUE "ProductName",      "OS Operating System\0"
             VALUE "ProductVersion",   VER_PRODUCTVERSION_STR "\0"
         END
     END

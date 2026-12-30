@@ -68,7 +68,7 @@ KmdfService = NetCxLoop, NetCxLoop_WdfSection
 KmdfLibraryVersion = 1.33
 
 [Strings]
-LiberNT = "OS 8 Project"
-DiskName = "OS 8 NetAdapterCx test disk"
-NetCxLoop.DeviceDesc = "OS 8 NetAdapterCx Test Adapter"
-NetCxLoop.ServiceDesc = "OS 8 NetAdapterCx Test Adapter Service"
+LiberNT = "OS Project"
+DiskName = "OS NetAdapterCx test disk"
+NetCxLoop.DeviceDesc = "OS NetAdapterCx Test Adapter"
+NetCxLoop.ServiceDesc = "OS NetAdapterCx Test Adapter Service"

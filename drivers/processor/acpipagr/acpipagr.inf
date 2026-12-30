@@ -38,6 +38,6 @@ ServiceBinary = %12%\acpipagr.sys
 LoadOrderGroup = Extended Base
 
 [Strings]
-LiberNT = "OS 8 Project"
+LiberNT = "OS Project"
 AcpiPagr.DeviceDesc = "ACPI Processor Aggregator"
-AcpiPagr.ServiceDesc = "OS 8 ACPI Processor Aggregator Driver"
+AcpiPagr.ServiceDesc = "OS ACPI Processor Aggregator Driver"

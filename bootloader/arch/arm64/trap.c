@@ -165,7 +165,7 @@ TrapDisplayDumpContext(
     if (!TrapDisplayBegin())
         return;
 
-    TrapDisplayPuts(" OS 8 Boot Loader ARM64 ", TRAP_DISPLAY_HEADER_ATTR);
+    TrapDisplayPuts(" OS Boot Loader ARM64 ", TRAP_DISPLAY_HEADER_ATTR);
     TrapDisplayPuts(Title, TRAP_DISPLAY_HEADER_ATTR);
     TrapDisplayPutChar('\n', TRAP_DISPLAY_ATTR);
 
@@ -469,7 +469,7 @@ TrapScreenDump(
 
     FaultAddrValid = ((InstructionAbort || DataAbort) && !(Iss & ESR_ELx_FNV)) || ExceptionClass == ESR_ELx_EC_PC_ALIGN;
 
-    TrapScreenPrint("\nLiberNT loader %s: %s, class %02lx\n", Title, ExceptionName, ExceptionClass);
+    TrapScreenPrint("\nOS loader %s: %s, class %02lx\n", Title, ExceptionName, ExceptionClass);
     TrapScreenPrint("ESR %016llx ISS %07lx IL %lu\n", Esr, Iss, (Esr & ESR_ELx_IL) ? 1UL : 0UL);
     if (InstructionAbort || DataAbort)
     {

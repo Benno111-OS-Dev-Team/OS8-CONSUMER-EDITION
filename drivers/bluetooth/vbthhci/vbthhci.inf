@@ -41,5 +41,5 @@ ServiceBinary  = %12%\vbthhci.sys
 vbthhci.sys
 
 [Strings]
-LiberNT = "OS 8 Project"
-VBthHci.DeviceDesc = "OS 8 Virtual Bluetooth Controller"
+LiberNT = "OS Project"
+VBthHci.DeviceDesc = "OS Virtual Bluetooth Controller"

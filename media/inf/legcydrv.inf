@@ -25,14 +25,14 @@ HKR, , EnumPropPages32, 0, "syssetup.dll,LegacyDriverPropPageProvider"
 
 [Strings]
 ; Non-localizable
-ReactOS = "OS 8 Project"
+ReactOS = "OS Project"
 
 ; Localizable
 LegacyDriverClassName = "Non-Plug and Play Drivers"
 
 [Strings.0404]
 LegacyDriverClassName = "非隨插即用驅動程式"
-ReactOS = "OS 8 專案"
+ReactOS = "OS 專案"
 
 [Strings.0405]
 LegacyDriverClassName = "Zařízení nepodporující Plug and Play"
@@ -62,5 +62,5 @@ LegacyDriverClassName = "Controladores incompativeis com PnP"
 LegacyDriverClassName = "非隨插即用驅動程式"
 
 [Strings.0804]
-ReactOS = "OS 8 项目"
+ReactOS = "OS 项目"
 LegacyDriverClassName = "非即插即用驱动程序"

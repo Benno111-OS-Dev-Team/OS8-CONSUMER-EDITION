@@ -32,14 +32,14 @@ HKLM,"SYSTEM\CurrentControlSet\Control\Class\{4D36E972-E325-11CE-BFC1-08002BE103
 
 [Strings]
 ; Non-localizable
-ReactOS = "OS 8 Project"
+ReactOS = "OS Project"
 
 ; Localizable
 DisplayClassName = "Network Adapters"
 
 [Strings.0404]
 DisplayClassName = "網路配接器"
-ReactOS = "OS 8 專案"
+ReactOS = "OS 專案"
 
 [Strings.0405]
 DisplayClassName = "Síťové adaptéry"
@@ -85,7 +85,7 @@ DisplayClassName = "Tinklo adapteriai"
 
 [Strings.0804]
 DisplayClassName = "网络适配器"
-ReactOS = "OS 8 项目"
+ReactOS = "OS 项目"
 
 [Strings.0816]
 DisplayClassName = "Adaptadores de rede"

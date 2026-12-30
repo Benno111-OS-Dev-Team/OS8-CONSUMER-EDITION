@@ -1,6 +1,6 @@
 # PROJECT:     LiberNT host-native tests
 # LICENSE:     GPL-3.0-only (https://spdx.org/licenses/GPL-3.0-only)
-# PURPOSE:     Check that the version is the number of the latest release tag
+# PURPOSE:     Check that the OS product version is independent of release tags
 # COPYRIGHT:   Copyright 2026 LiberNT
 #
 # cmake -DWORK=<scratch directory> -P version_from_tag.cmake, run from the root of the source tree
@@ -25,6 +25,17 @@ function(generate Source Output)
     set(WINARCH arm64)
     include("${CMAKE_SOURCE_DIR}/sdk/include/libernt/version.cmake")
     file(READ "${WORK}/out/sdk/include/libernt/buildno.h" Header)
+    foreach(Expected
+            "OS_PRODUCT_NAME +\"OS\""
+            "OS_VERSION_MAJOR +8"
+            "OS_VERSION_MINOR +0"
+            "OS_BUILD_HEADING +\"OS 8 alpha\""
+            "OS_BUILD_QUALIFIER +\"Evaluation only\""
+            "OS_BUILD_ARCH +\"arm64\"")
+        if(NOT Header MATCHES "${Expected}")
+            message(FATAL_ERROR "Missing expected OS identity: ${Expected}")
+        endif()
+    endforeach()
     string(REGEX MATCH "KERNEL_VERSION_STR +\"([^\"]*)\"" Match "${Header}")
     set(${Output} "${CMAKE_MATCH_1}" PARENT_SCOPE)
 endfunction()
@@ -46,21 +57,21 @@ git("${WORK}/origin" tag release-9)
 git("${WORK}/origin" tag release-10)
 git("${WORK}/origin" tag release-11-test)
 git("${WORK}/origin" tag other-99)
-check("highest release tag" "${WORK}/origin" "10-arm64-dev")
+check("highest release tag" "${WORK}/origin" "8.0")
 
 git("${WORK}/origin" commit -q --allow-empty -m two)
 git("${WORK}/origin" tag release-100)
-check("new release tag" "${WORK}/origin" "100-arm64-dev")
+check("new release tag" "${WORK}/origin" "8.0")
 
 git("${WORK}" clone -q --depth 1 --no-tags "file://${WORK}/origin" shallow)
-check("shallow clone without tags" "${WORK}/shallow" "100-arm64-dev")
+check("shallow clone without tags" "${WORK}/shallow" "8.0")
 
 git("${WORK}/shallow" remote remove origin)
-check("no tag anywhere" "${WORK}/shallow" "0-arm64-dev")
-check("no repository" "${WORK}/plain" "0-arm64-dev")
+check("no tag anywhere" "${WORK}/shallow" "8.0")
+check("no repository" "${WORK}/plain" "8.0")
 
 file(REMOVE_RECURSE "${WORK}")
 message("${CHECKS} checks, ${FAILURES} failures")
 if(FAILURES)
-    message(FATAL_ERROR "The version does not follow the release tags")
+    message(FATAL_ERROR "The OS version is not 8.0")
 endif()

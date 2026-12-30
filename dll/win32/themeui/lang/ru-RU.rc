@@ -16,8 +16,8 @@ BEGIN
     IDS_PUMPKIN "Тыква"
     IDS_RAIN "Дождливый день"
     IDS_RWB "Красный, белый, и голубой"
-    IDS_CLASSIC "OS 8 классическая"
-    IDS_STANDARD "OS 8 стандартная"
+    IDS_CLASSIC "OS классическая"
+    IDS_STANDARD "OS стандартная"
     IDS_ROSE "Роза"
     IDS_SAND "Песок" //Desert
     IDS_SLATE "Шифер"

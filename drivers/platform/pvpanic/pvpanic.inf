@@ -36,7 +36,7 @@ ServiceBinary = %12%\pvpanic.sys
 LoadOrderGroup = Extended Base
 
 [Strings]
-LiberNT = "OS 8 Project"
+LiberNT = "OS Project"
 PvPanic.DeviceDesc = "QEMU PVPanic Device"
 PvPanicPci.DeviceDesc = "QEMU PVPanic PCI Device"
-PvPanic.ServiceDesc = "OS 8 QEMU pvpanic Driver"
+PvPanic.ServiceDesc = "OS QEMU pvpanic Driver"

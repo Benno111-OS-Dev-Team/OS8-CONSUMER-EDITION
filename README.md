@@ -3,16 +3,16 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="media/graphics/branding/os8-banner-dark.png">
-    <img src="media/graphics/branding/os8-banner-light.png" width="900" alt="OS 8 Consumer Edition">
+    <img src="media/graphics/branding/os8-banner-light.png" width="900" alt="OS Consumer Edition">
   </picture>
 </p>
 
 > [!IMPORTANT]
-> OS 8 Consumer Edition is in active alpha development. The goal is daily-driver use in the future; it is not ready for that today. Any builds published on the [Releases](https://github.com/Benno111-OS-Dev-Team/OS8-CONSUMER-EDITION/releases) page are pre-releases for testing: run them in a virtual machine or on spare hardware, not on a computer you depend on.
+> OS (version 8.0, alpha) is in active development. The goal is daily-driver use in the future; it is not ready for that today. Any builds published on the [Releases](https://github.com/Benno111-OS-Dev-Team/OS8-CONSUMER-EDITION/releases) page are pre-releases for testing: run them in a virtual machine or on spare hardware, not on a computer you depend on.
 
 <div align="center">
 
-# [OS 8](https://github.com/Benno111-OS-Dev-Team/OS8-CONSUMER-EDITION)
+# [OS](https://github.com/Benno111-OS-Dev-Team/OS8-CONSUMER-EDITION)
 ### Consumer Edition · A free NT operating system
 
 **Built on the NT architecture, targeting Windows® 11 compatibility on amd64, arm64 and riscv64.**
@@ -32,26 +32,26 @@
 
 </div>
 
-OS 8 is a free NT operating system. The Consumer Edition is an independent alpha based on the LiberNT project, with the goal of becoming suitable for daily use. It targets **Windows® 11 compatibility**, with room for freestyle and experimental features.
+OS is a free NT operating system. The Consumer Edition is an independent alpha based on the LiberNT project, with the goal of becoming suitable for daily use. It targets **Windows® 11 compatibility**, with room for freestyle and experimental features.
 
-OS 8 brings extensive work on kernel-space components and drivers, aimed at stability and modern hardware, and it focuses on 64-bit platforms: **amd64, arm64 and riscv64**.
+OS brings extensive work on kernel-space components and drivers, aimed at stability and modern hardware, and it focuses on 64-bit platforms: **amd64, arm64 and riscv64**.
 
 Our goal is a system that stays maintainable in the long run: **stable, reliable and efficient**, running on embedded devices too, and able to support every feature a modern operating system should have.
 
 > [!NOTE]
-> New to NT? **NT** is the architecture behind every modern version of Windows: its kernel, driver model and system services. OS 8 is a free operating system built on that architecture, and Windows 11 is the reference it measures itself against.
+> New to NT? **NT** is the architecture behind every modern version of Windows: its kernel, driver model and system services. OS is a free operating system built on that architecture, and Windows 11 is the reference it measures itself against.
 
 ---
 
 ## Table of Contents
 
-- [What OS 8 Includes](#what-os-8-includes)
+- [What OS Includes](#what-os-includes)
 - [Supported Platforms](#supported-platforms)
 - [Getting Started](#getting-started)
   - [Step 1: Download a Build](#step-1-download-a-build)
   - [Step 2: Boot It](#step-2-boot-it)
-  - [Step 3: Install OS 8](#step-3-install-os-8)
-- [Building OS 8 Yourself](#building-os-8-yourself)
+  - [Step 3: Install OS](#step-3-install-os)
+- [Building OS Yourself](#building-os-yourself)
 - [Build Hosts](#build-hosts)
 - [Project Structure](#project-structure)
 - [Contributing](#contributing)
@@ -61,9 +61,9 @@ Our goal is a system that stays maintainable in the long run: **stable, reliable
 
 ---
 
-## What OS 8 Includes
+## What OS Includes
 
-OS 8 brings modern hardware and platforms to the NT architecture.
+OS brings modern hardware and platforms to the NT architecture.
 
 | Feature | What it means for you |
 | --- | --- |
@@ -73,7 +73,7 @@ OS 8 brings modern hardware and platforms to the NT architecture.
 | **Board support** | Real boards, including the Raspberry Pi and its RP1 I/O controller. |
 | **The Windows 11 driver model** | Windows 11 (NT10) compatibility and driver-model work, checked against Windows 11 itself. |
 | **Graphics and x86 apps on Arm** | The graphics driver model with Mesa, and WoW64 with FEX, are build options you can switch on. |
-| **OS 8 Setup** | Lists drives the way Windows Setup does, creates, deletes, formats, shrinks and extends partitions, and installs OS 8 on NTFS with the EFI system partition it needs. |
+| **OS Setup** | Lists drives the way Windows Setup does, creates, deletes, formats, shrinks and extends partitions, and installs OS on NTFS with the EFI system partition it needs. |
 | **Your own build** | `menuconfig` lets you choose the target, compiler and build type, and switch features on or off. |
 
 > [!TIP]
@@ -83,7 +83,7 @@ OS 8 brings modern hardware and platforms to the NT architecture.
 
 ## Supported Platforms
 
-The table describes inherited build targets, not verified OS 8 releases.
+The table describes inherited build targets, not verified OS releases.
 
 | Architecture | Prebuilt images | Build from source | Notes |
 | --- | :---: | :---: | --- |
@@ -92,7 +92,7 @@ The table describes inherited build targets, not verified OS 8 releases.
 | **riscv64** | ✓ | ✓ | A separate image is built for JH7110 boards |
 | **i386** | ✓ | ✓ | 32-bit x86 |
 
-The upstream build configuration also supports PowerPC. Actual OS 8 release availability depends on successful builds.
+The upstream build configuration also supports PowerPC. Actual OS release availability depends on successful builds.
 
 ---
 
@@ -104,8 +104,8 @@ Choose the setup CD or a preinstalled disk image for your architecture on the [R
 
 | File | What it is |
 | --- | --- |
-| `.iso` (sometimes inside a `bootcd-iso-….zip` download) | A CD image that runs OS 8 or starts OS 8 Setup |
-| `OS8-img-….zip` | A ZIP file that holds `OS8.img`, a disk with OS 8 already installed |
+| `.iso` (sometimes inside a `bootcd-iso-….zip` download) | A CD image that runs OS or starts OS Setup |
+| `OS8-img-….zip` | A ZIP file that holds `OS8.img`, a disk with OS already installed |
 
 > [!NOTE]
 > These are Clang Debug builds, made by GitHub Actions from the `master` branch.
@@ -114,11 +114,11 @@ If the download ends in `.zip`, extract it once. On Windows, right-click the ZIP
 
 ### Step 2: Boot It
 
-The quickest way to try OS 8 is the preinstalled disk:
+The quickest way to try OS is the preinstalled disk:
 
 [QEMU/KVM virtual display setup](docs/kernel/virtual-display.md) describes the experimental native VirtIO GPU and VMware SVGA II drivers and the QEMU runner.
 
-[Booting an Intel Mac](docs/intel-mac-boot.md) describes the GPT image and custom OS 8 Startup Manager icon and label.
+[Booting an Intel Mac](docs/intel-mac-boot.md) describes the GPT image and custom OS Startup Manager icon and label.
 
 1. Locate the preinstalled disk image (`OS8.img`, `OS8.vhd`, or `OS8.vhdx`).
 2. Start it in a virtual machine such as **QEMU**, or use the VHD in **VirtualBox** or a **Hyper-V** Generation 1 virtual machine. Hyper-V Generation 2 takes only `OS8.vhdx`, with Secure Boot turned off
@@ -127,11 +127,11 @@ The quickest way to try OS 8 is the preinstalled disk:
 > [!CAUTION]
 > Writing `OS8.img` to a USB drive or an SD card erases everything on it. Double-check the target device first.
 
-### Step 3: Install OS 8
+### Step 3: Install OS
 
-In a virtual machine, attach the intact `.iso` file to the virtual CD/DVD drive and boot from it. On a PC, boot from media created from the ISO. Follow the instructions of **OS 8 Setup**.
+In a virtual machine, attach the intact `.iso` file to the virtual CD/DVD drive and boot from it. On a PC, boot from media created from the ISO. Follow the instructions of **OS Setup**.
 
-The preinstalled disk also carries OS 8 Setup. Run `C:\<architecture>\libernt.exe`, for example `C:\arm64\libernt.exe`, to install OS 8 on another disk from the running system.
+The preinstalled disk also carries OS Setup. Run `C:\<architecture>\libernt.exe`, for example `C:\arm64\libernt.exe`, to install OS on another disk from the running system.
 
 > [!CAUTION]
 > Setup can delete and format partitions. Back up anything important on the target disk before you install.
@@ -139,7 +139,7 @@ The preinstalled disk also carries OS 8 Setup. Run `C:\<architecture>\libernt.ex
 See [INSTALL.md](INSTALL.md) for the full installation guide.
 
 If an Optional Components installer fails, its verified download is kept in
-`%TEMP%\OS 8 Components` for troubleshooting. The downloaded package is removed
+`%TEMP%\OS Components` for troubleshooting. The downloaded package is removed
 after a successful installation or failed verification.
 
 Optional Components recognizes installed Visual C++ runtimes using each
@@ -149,13 +149,13 @@ use `DetectVCRuntime = arm64`, `x64`, or `x86`; other components retain file-bas
 
 ---
 
-## Building OS 8 Yourself
+## Building OS Yourself
 
-OS 8 builds with RosBE, a cross-build toolchain. The steps below work on Linux and macOS, and on Windows through WSL2.
+OS builds with RosBE, a cross-build toolchain. The steps below work on Linux and macOS, and on Windows through WSL2.
 
 ### 1. Install the toolchain
 
-You need Git, CMake, Ninja and a C/C++ compiler for your own machine. RosBE adds the compilers that build OS 8.
+You need Git, CMake, Ninja and a C/C++ compiler for your own machine. RosBE adds the compilers that build OS.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/LiberNT/libernt-build-toolchain/main/rosbe-unix-bootstrap.sh | sh
@@ -229,8 +229,8 @@ This split follows the distinct [ARM64EC ABI](https://learn.microsoft.com/en-us/
 
 | Command | Creates | Use it to |
 | --- | --- | --- |
-| `ninja liberntiso` | `OS8.iso` | Install OS 8 from a CD image, in a virtual machine or on a PC. |
-| `ninja liberntimg` | `OS8.img` | Boot a disk with OS 8 already installed. Start it in a virtual machine such as QEMU, or write it to a USB drive or SD card. It boots with UEFI or BIOS. |
+| `ninja liberntiso` | `OS8.iso` | Install OS from a CD image, in a virtual machine or on a PC. |
+| `ninja liberntimg` | `OS8.img` | Boot a disk with OS already installed. Start it in a virtual machine such as QEMU, or write it to a USB drive or SD card. It boots with UEFI or BIOS. |
 | `ninja os8macimg` | `bootloader/image/OS8.img` | UEFI/GPT image for compatible Intel Macs (amd64 or i386 matching firmware). |
 | `ninja liberntvhd` | `OS8.vhd`, `OS8.vhdx` | Use the same preinstalled disk in virtual machines: the VHD in VirtualBox and Hyper-V Generation 1, the VHDX in Hyper-V Generation 2, which does not take VHD disks. |
 
@@ -253,7 +253,7 @@ On every host, install Git, CMake, Ninja, Flex and Bison from your package manag
 ## Project Structure
 
 ```text
-OS 8/
+OS/
 ├── base/            # Applications, services, setup and the shell
 ├── boot/            # FreeLoader, boot data and boot images
 ├── bootloader/      # Boot manager, Windows loader, UEFI and Open Firmware support
@@ -286,7 +286,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [PULL_REQUEST_MANAGEMENT.md](PULL_REQ
 
 ## Use of AI
 
-We want to make it clear: AI is part of how OS 8 is built. It helps us review and write code, and everything it writes is then reviewed by a human. Changes need build and end-to-end validation before they can be considered ready for release. We care about this project too much to let a regression slip through.
+We want to make it clear: AI is part of how OS is built. It helps us review and write code, and everything it writes is then reviewed by a human. Changes need build and end-to-end validation before they can be considered ready for release. We care about this project too much to let a regression slip through.
 
 It also helps us read documentation, extract definitions and fix bugs. For any given bug, it compares what the official Microsoft Learn documentation says with what our function actually does, so we can see exactly where our behavior differs.
 
@@ -304,17 +304,17 @@ Like any other tool, AI is there to help us achieve our goals. It follows the sa
 
 ## License and upstream attribution
 
-OS 8 uses the [GNU GPL 3.0](COPYING) for the code covered by that license. Inherited code retains its original licenses and copyright notices; see [CREDITS.md](CREDITS.md), [COPYING2](COPYING2), [COPYING.LIB](COPYING.LIB) and [COPYING.ARM](COPYING.ARM).
+OS uses the [GNU GPL 3.0](COPYING) for the code covered by that license. Inherited code retains its original licenses and copyright notices; see [CREDITS.md](CREDITS.md), [COPYING2](COPYING2), [COPYING.LIB](COPYING.LIB) and [COPYING.ARM](COPYING.ARM).
 
-OS 8 Consumer Edition is maintained by the **Benno111 OS Dev Team**. It is an independent downstream of [LiberNT](https://github.com/LiberNT/LiberNT), which is based on ReactOS. The original LiberNT contributors, including its founder Ahmed Arif and maintainers, retain copyright in their work. ReactOS and third-party contributors retain their respective copyrights. The [upstream trademark policy](TRADEMARK.md) remains available for reference. The OS 8 artwork uses the original OS project logo, not the upstream marks.
+OS Consumer Edition is maintained by the **Benno111 OS Dev Team**. It is an independent downstream of [LiberNT](https://github.com/LiberNT/LiberNT), which is based on ReactOS. The original LiberNT contributors, including its founder Ahmed Arif and maintainers, retain copyright in their work. ReactOS and third-party contributors retain their respective copyrights. The [upstream trademark policy](TRADEMARK.md) remains available for reference. The OS artwork uses the original OS project logo, not the upstream marks.
 
 Upstream contributions are intended to be made from a separate upstream-compatible branch that retains the original project identity. This consumer branch has its own identity and release channel.
 
-OS 8 is independent of Microsoft and is not endorsed by LiberNT or ReactOS. Windows® is a registered trademark of Microsoft Corporation.
+OS is independent of Microsoft and is not endorsed by LiberNT or ReactOS. Windows® is a registered trademark of Microsoft Corporation.
 
 ## About
 
 - [OS Dev Team](https://github.com/Benno111-OS-Dev-Team)
-- [OS 8 releases](https://github.com/Benno111-OS-Dev-Team/OS8-CONSUMER-EDITION/releases)
+- [OS releases](https://github.com/Benno111-OS-Dev-Team/OS8-CONSUMER-EDITION/releases)
 - [Issues](https://github.com/Benno111-OS-Dev-Team/OS8-CONSUMER-EDITION/issues)
 - [Brand assets](media/graphics/branding/README.md)

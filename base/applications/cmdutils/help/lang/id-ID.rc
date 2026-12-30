@@ -9,7 +9,7 @@ END
 
 STRINGTABLE
 BEGIN
-    IDS_USAGE "Menyediakan Informasi Bantuan untuk perintah LiberNT.\n\n\
+    IDS_USAGE "Menyediakan Informasi Bantuan untuk perintah OS.\n\n\
 HELP [command]\n\n\
   command - Menampilkan informasi bantuan untuk perintah ini.\n"
     IDS_ASSOC "Manage file name associations."
@@ -20,7 +20,7 @@ HELP [command]\n\n\
     IDS_CHDIR "Menampilkan nama atau mengubah direktori saat ini."
     IDS_CHOICE "Menunggu pengguna untuk memilih satu dari set pilihan."
     IDS_CLS "Membersihkan layar."
-    IDS_CMD "Memulai instan interpreter perintah OS 8 baru."
+    IDS_CMD "Memulai instan interpreter perintah OS baru."
     IDS_COLOR "Menyetel warna standar latar belakang dan depan konsol."
     IDS_COPY "Menyalin satu atau lebih file ke lokasi lain."
     IDS_DATE "Menampilkan atau menyetel tanggal."
@@ -30,8 +30,8 @@ HELP [command]\n\n\
     IDS_ERASE "Menghapus satu atau lebih file."
     IDS_EXIT "Keluar dari program CMD.EXE (interpreter perintah)."
     IDS_FOR "Menjalankan perintah tertentu untuk setiap file atau set  file."
-    IDS_GOTO "Melangsungkan interpreter perintah OS 8 ke baris berlabel dalam program batch."
-    IDS_HELP "Menyediakan informasi Bantuan untuk perintah OS 8."
+    IDS_GOTO "Melangsungkan interpreter perintah OS ke baris berlabel dalam program batch."
+    IDS_HELP "Menyediakan informasi Bantuan untuk perintah OS."
     IDS_IF "Melakukan pemrosesan kondisional dalam program batch."
     IDS_LABEL "Membuat, mengubah, atau menghapus label volume disk."
     IDS_MD "Membuat sebuah direktori."
@@ -49,13 +49,13 @@ HELP [command]\n\n\
     IDS_RENAME "Mengganti nama file."
     IDS_REPLACE "Replace files in a destination directory."
     IDS_RMDIR "Menghapus direktori."
-    IDS_SET "Menampilkan, menyetel, atau menghapus variabel lingkungan OS 8."
+    IDS_SET "Menampilkan, menyetel, atau menghapus variabel lingkungan OS."
     IDS_SHIFT "Mengangkat posisi parameter yang bisa diganti dalam file batch."
     IDS_START "Memulai jendela terpisah untuk menjalankan perintah atau program tertentu. Menjalankan perintah."
     IDS_TIME "Menampilkan atau menyetel jam sistem."
     IDS_TITLE "Menyetel judul jendela untuk ses CMD.EXE."
     IDS_TYPE "Menampilkan isi dari file teks."
-    IDS_VER "Menampilkan versi OS 8."
-    IDS_VERIFY "Memberitahu OS 8 apakah memverifikasi bahwa file anda ditulis dengan benar ke sebuah disk."
+    IDS_VER "Menampilkan versi OS."
+    IDS_VERIFY "Memberitahu OS apakah memverifikasi bahwa file anda ditulis dengan benar ke sebuah disk."
     IDS_VOL "Menampilkan label volume disk dan nomor seri."
 END

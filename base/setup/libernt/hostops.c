@@ -399,7 +399,7 @@ FindLiberNTCallback(
     {
         LoadStringW(GetModuleHandleW(NULL), IDS_UPGRADE_EARLIER, Search->Versions[Search->Count], HOST_VERSION_CHARS);
     }
-    HostLog(L"OS 8 found on %s: %s", DeviceName, Search->Versions[Search->Count]);
+    HostLog(L"OS found on %s: %s", DeviceName, Search->Versions[Search->Count]);
     return ++Search->Count < Search->MaxCount;
 }
 
@@ -1744,9 +1744,9 @@ HostGetBootManagerOrder(
         LiberNT = LiberNT || Manager == HostBootLiberNT;
     }
     *WindowsFirst = First == HostBootWindows;
-    HostLog(L"Boot order: Windows Boot Manager %s, OS 8 Boot Manager %s, %s first",
+    HostLog(L"Boot order: Windows Boot Manager %s, OS Boot Manager %s, %s first",
             Windows ? L"present" : L"absent", LiberNT ? L"present" : L"absent",
-            First == HostBootWindows ? L"Windows" : First == HostBootLiberNT ? L"LiberNT" : L"none");
+            First == HostBootWindows ? L"Windows" : First == HostBootLiberNT ? L"OS" : L"none");
     return Windows && LiberNT;
 }
 
@@ -1788,7 +1788,7 @@ HostSetBootManagerFirst(
 
     if (memcmp(Sorted, Order, Count * sizeof(USHORT)) == 0)
     {
-        HostLog(L"Boot order kept for %s Boot Manager first", WindowsFirst ? L"Windows" : L"LiberNT");
+        HostLog(L"Boot order kept for %s Boot Manager first", WindowsFirst ? L"Windows" : L"OS");
         return ERROR_SUCCESS;
     }
     if (!SetFirmwareVariable(L"BootOrder", Sorted, Count * sizeof(USHORT)) ||
@@ -1796,7 +1796,7 @@ HostSetBootManagerFirst(
     {
         return GetLastError();
     }
-    HostLog(L"Boot order changed so that %s Boot Manager starts first", WindowsFirst ? L"Windows" : L"LiberNT");
+    HostLog(L"Boot order changed so that %s Boot Manager starts first", WindowsFirst ? L"Windows" : L"OS");
     return (CheckLength == Count * sizeof(USHORT) && memcmp(Check, Sorted, CheckLength) == 0) ?
            ERROR_SUCCESS : ERROR_INVALID_DATA;
 }

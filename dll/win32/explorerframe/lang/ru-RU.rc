@@ -81,7 +81,7 @@ BEGIN
     END
     POPUP "&Справка", FCIDM_MENU_HELP
     BEGIN
-        MENUITEM "&О OS 8", IDM_HELP_ABOUT
+        MENUITEM "&О OS", IDM_HELP_ABOUT
     END
 END
 
@@ -335,8 +335,8 @@ END
 
 STRINGTABLE
 BEGIN
-    IDS_PARSE_ADDR_ERR_TITLE "Проводник OS 8"
-    IDS_PARSE_ADDR_ERR_TEXT "Проводник OS 8 не может найти '%1'. Проверьте правильность написания и попробуйте снова."
+    IDS_PARSE_ADDR_ERR_TITLE "Проводник OS"
+    IDS_PARSE_ADDR_ERR_TEXT "Проводник OS не может найти '%1'. Проверьте правильность написания и попробуйте снова."
 END
 
 STRINGTABLE

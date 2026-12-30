@@ -35,6 +35,6 @@ ServiceBinary = %12%\genbtn.sys
 LoadOrderGroup = Extended Base
 
 [Strings]
-LiberNT = "OS 8 Project"
+LiberNT = "OS Project"
 GenBtn.DeviceDesc = "ACPI Generic Buttons"
-GenBtn.ServiceDesc = "OS 8 ACPI Generic Button Driver"
+GenBtn.ServiceDesc = "OS ACPI Generic Button Driver"

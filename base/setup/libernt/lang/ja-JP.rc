@@ -11,7 +11,7 @@ LANGUAGE LANG_JAPANESE, SUBLANG_DEFAULT
 
 IDD_SETUPFRAME DIALOGEX 0, 0, 420, 240
 STYLE DS_SHELLFONT | DS_MODALFRAME | WS_MINIMIZEBOX | WS_POPUP | WS_VISIBLE | WS_CAPTION | WS_SYSMENU
-CAPTION "OS 8 セットアップ"
+CAPTION "OS セットアップ"
 FONT 8, "MS Shell Dlg"
 BEGIN
     LTEXT "", IDC_FRAME_TITLE, 120, 10, 290, 14, SS_NOPREFIX
@@ -103,7 +103,7 @@ BEGIN
     LTEXT "タイム ゾーン(&T):", IDC_STATIC, 0, 96, 95, 9
     COMBOBOX IDC_TIMEZONELIST, 100, 94, 190, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     AUTOCHECKBOX "夏時間に合わせて自動的に調整する(&D)", IDC_AUTODAYLIGHT, 100, 111, 190, 10, WS_TABSTOP
-    LTEXT "このアカウントは Administrators グループのメンバーです。パスワードを空にすると、OS 8 はこのアカウントに自動的にサインインします。", IDC_STATIC, 0, 130, 290, 26
+    LTEXT "このアカウントは Administrators グループのメンバーです。パスワードを空にすると、OS はこのアカウントに自動的にサインインします。", IDC_STATIC, 0, 130, 290, 26
 END
 
 IDD_READYPAGE DIALOGEX 0, 0, 290, 160
@@ -111,7 +111,7 @@ STYLE DS_SHELLFONT | DS_CONTROL | WS_CHILD
 FONT 8, "MS Shell Dlg"
 BEGIN
     EDITTEXT IDC_READY_SUMMARY, 0, 0, 290, 90, ES_MULTILINE | ES_READONLY | WS_VSCROLL | NOT WS_TABSTOP
-    LTEXT "OS 8 は開発中です。評価とテストに使い、普段使いのオペレーティング システムとしては使わないでください。データが壊れたり、ハードウェアが損傷したりするおそれがあります。", IDC_READY_WARNING, 0, 97, 290, 28
+    LTEXT "OS は開発中です。評価とテストに使い、普段使いのオペレーティング システムとしては使わないでください。データが壊れたり、ハードウェアが損傷したりするおそれがあります。", IDC_READY_WARNING, 0, 97, 290, 28
     AUTOCHECKBOX "内容を理解し、残したいデータはバックアップした(&U)", IDC_CONFIRM_INSTALL, 0, 132, 290, 20, BS_MULTILINE | BS_TOP | WS_TABSTOP
 END
 
@@ -171,11 +171,11 @@ BEGIN
     IDS_EXTEND_BUTTON "拡張(&X)"
     IDS_RESIZE_PENDING "まだ適用されていないパーティションの変更があります。縮小と拡張はすぐに実行されるため、パーティションの作成、削除、フォーマットより先に行ってください。"
     IDS_RESIZE_FAILED "パーティションのサイズを変更できませんでした。"
-    IDS_CAPTION "OS 8 セットアップ"
-    IDS_DRIVETITLE "OS 8 のインストール場所の選択"
-    IDS_PROCESSTITLE "OS 8 をインストールしています"
-    IDS_PROCESSSUBTITLE "ディスクを準備し、ファイルをコピーして OS 8 を構成し、ブートローダーをインストールします。数分かかることがあります。"
-    IDS_ABORTSETUP "OS 8 のインストールは完了していません。ここでセットアップを終了すると、OS 8 をインストールするにはセットアップをもう一度実行する必要があります。終了しますか?"
+    IDS_CAPTION "OS セットアップ"
+    IDS_DRIVETITLE "OS のインストール場所の選択"
+    IDS_PROCESSTITLE "OS をインストールしています"
+    IDS_PROCESSSUBTITLE "ディスクを準備し、ファイルをコピーして OS を構成し、ブートローダーをインストールします。数分かかることがあります。"
+    IDS_ABORTSETUP "OS のインストールは完了していません。ここでセットアップを終了すると、OS をインストールするにはセットアップをもう一度実行する必要があります。終了しますか?"
     IDS_ABORTSETUP2 "インストールを中断しますか?"
     IDS_NO_TXTSETUP_SIF "'txtsetup.sif'が見つかりません。\nセットアップは続行できません。"
     IDS_FINISH_NO_REBOOT "インストールの 2 番目の段階に進むには、コンピューターを再起動する必要があります。\n\n[再起動] をクリックすると、すぐに再起動します。\n[後で] をクリックすると、再起動せずにセットアップを終了します。"
@@ -190,12 +190,12 @@ END
 STRINGTABLE
 BEGIN
     IDS_DISKSUBTITLE "パーティションか未割り当て領域を選んでください。縮小と拡張以外の変更は、[インストール] をクリックしたときに行われます。"
-    IDS_ACCOUNTZONESUBTITLE "このアカウントで OS 8 にサインインします。時刻は選んだタイム ゾーンで表示されます。"
+    IDS_ACCOUNTZONESUBTITLE "このアカウントで OS にサインインします。時刻は選んだタイム ゾーンで表示されます。"
     IDS_READYTITLE "インストールの準備ができました"
     IDS_READYSUBTITLE "選んだ内容を確認してください。[インストール] をクリックすると、ディスクの変更が始まります。"
-    IDS_DONETITLE "OS 8 がインストールされました"
-    IDS_ABORTTITLE "OS 8 はインストールされませんでした"
-    IDS_DONE_REBOOT "OS 8 を起動するため、数秒後にコンピューターが再起動します。インストール メディアからはもう起動しないでください。\n\n今すぐ再起動するには [再起動] をクリックしてください。"
+    IDS_DONETITLE "OS がインストールされました"
+    IDS_ABORTTITLE "OS はインストールされませんでした"
+    IDS_DONE_REBOOT "OS を起動するため、数秒後にコンピューターが再起動します。インストール メディアからはもう起動しないでください。\n\n今すぐ再起動するには [再起動] をクリックしてください。"
     IDS_ABORT_REBOOT "セットアップは完了しませんでした。数秒後にコンピューターが再起動します。\n\n今すぐ再起動するには [再起動] をクリックしてください。"
     IDS_BACKBTN "戻る(&B)"
     IDS_NEXTBTN "次へ(&N)"
@@ -227,24 +227,24 @@ END
 
 STRINGTABLE
 BEGIN
-    IDS_DISK_SELECT "OS 8 のインストール場所を選んでください。"
+    IDS_DISK_SELECT "OS のインストール場所を選んでください。"
     IDS_DISK_NO_REGION "この領域は小さすぎるため、新しいパーティションを作成できません。"
-    IDS_DISK_NOT_BASIC "このパーティションには OS 8 をインストールできません。プライマリ パーティションか未割り当て領域を選んでください。"
-    IDS_DISK_TOO_SMALL "このパーティションは小さすぎるため、OS 8 をインストールできません。"
-    IDS_DISK_MBR_ON_UEFI "このディスクには MBR パーティション テーブルがあるため、OS 8 をインストールできません。EFI システムでは GPT ディスクにのみインストールできます。"
-    IDS_DISK_GPT_ON_BIOS "このディスクは GPT パーティション形式のため、OS 8 をインストールできません。"
-    IDS_DISK_NOT_FIRMWARE "このコンピューターのファームウェアからは選んだドライブが見えないため、OS 8 がこのドライブから起動しない可能性があります。\n\nそれでも使う場合は [OK] をクリックしてください。"
-    IDS_DISK_NEW_SYSTEM "OS 8 のすべての機能が正しく動作するよう、システム ファイル用のパーティションも作成されます。"
+    IDS_DISK_NOT_BASIC "このパーティションには OS をインストールできません。プライマリ パーティションか未割り当て領域を選んでください。"
+    IDS_DISK_TOO_SMALL "このパーティションは小さすぎるため、OS をインストールできません。"
+    IDS_DISK_MBR_ON_UEFI "このディスクには MBR パーティション テーブルがあるため、OS をインストールできません。EFI システムでは GPT ディスクにのみインストールできます。"
+    IDS_DISK_GPT_ON_BIOS "このディスクは GPT パーティション形式のため、OS をインストールできません。"
+    IDS_DISK_NOT_FIRMWARE "このコンピューターのファームウェアからは選んだドライブが見えないため、OS がこのドライブから起動しない可能性があります。\n\nそれでも使う場合は [OK] をクリックしてください。"
+    IDS_DISK_NEW_SYSTEM "OS のすべての機能が正しく動作するよう、システム ファイル用のパーティションも作成されます。"
     IDS_DISK_FORMAT_WARN "このパーティションをフォーマットすると、保存されているデータはすべて失われます。残したいファイルは先にバックアップしてください。"
-    IDS_DISK_FORMAT_NTFS "OS 8 は NTFS にインストールされます。このパーティションはフォーマットされ、保存されているデータはすべて失われます。"
-    IDS_DISK_FORMAT_EXISTING "このパーティションには Windows か OS 8 がインストールされています。フォーマットするとデータはすべて失われます。残す場合は別のパーティションを選んでください。"
+    IDS_DISK_FORMAT_NTFS "OS は NTFS にインストールされます。このパーティションはフォーマットされ、保存されているデータはすべて失われます。"
+    IDS_DISK_FORMAT_EXISTING "このパーティションには Windows か OS がインストールされています。フォーマットするとデータはすべて失われます。残す場合は別のパーティションを選んでください。"
     IDS_DISK_ERASE_WARN "インストールが始まると、ドライブ %lu のすべてのパーティションと、そこに保存されているすべてのデータが削除されます。"
     IDS_NEWPART_RANGE "サイズ (MB、最大 %I64u)(&S):"
 END
 
 STRINGTABLE
 BEGIN
-    IDS_READY_TARGET "OS 8 を %s (%s) にインストールします。"
+    IDS_READY_TARGET "OS を %s (%s) にインストールします。"
     IDS_READY_ERASE "ドライブ %lu を消去します。"
     IDS_READY_DELETE "%s を削除します。"
     IDS_READY_CREATE "%s (%s) を作成し、%s でフォーマットします。"
@@ -256,25 +256,25 @@ BEGIN
     IDS_READY_LANGUAGE "言語と地域: %s"
     IDS_READY_KEYBOARD "キーボードと入力方式: %s"
     IDS_LANGUAGETITLE "言語、キーボードと入力方式の選択"
-    IDS_LANGUAGESUBTITLE "セットアップと OS 8 はこの言語と、その言語の日付、時刻、数値、通貨の形式を使います。"
+    IDS_LANGUAGESUBTITLE "セットアップと OS はこの言語と、その言語の日付、時刻、数値、通貨の形式を使います。"
 END
 
 STRINGTABLE
 BEGIN
-    IDS_INSTALL_FAILED "OS 8 をインストールできませんでした"
+    IDS_INSTALL_FAILED "OS をインストールできませんでした"
     IDS_INSTALL_STEP_FAILED "%s\nこの手順はステータス 0x%08lx で失敗しました。"
     IDS_FORMAT_FAILED "%s を %s でフォーマットできませんでした。\n%s"
     IDS_CHECK_FAILED "%s に修復できないエラーが見つかりました (ステータス 0x%08lx)。セットアップは続行します。"
     IDS_SETUPLIB_MISSING "%s を読み込めません。system32 フォルダーと txtsetup.sif があるフォルダーから libernt.exe を実行してください。"
-    IDS_SETUP_ON_LIBERNT "OS 8 is running on this computer. To install OS 8, start the computer from the OS 8 image. To upgrade this installation, use OS 8 Update."
+    IDS_SETUP_ON_LIBERNT "OS is running on this computer. To install OS, start the computer from the OS image. To upgrade this installation, use OS Update."
 END
 
 STRINGTABLE
 BEGIN
     IDS_OOBE_REGIONTITLE "言語、キーボードと入力方式の選択"
-    IDS_OOBE_REGIONSUBTITLE "OS 8 はこの言語と、その言語の日付、時刻、数値、通貨の形式を使い、選んだキーボードと入力方式で入力します。"
+    IDS_OOBE_REGIONSUBTITLE "OS はこの言語と、その言語の日付、時刻、数値、通貨の形式を使い、選んだキーボードと入力方式で入力します。"
     IDS_APPSTITLE "多くのプログラムに必要なコンポーネントの入手"
-    IDS_APPSSUBTITLE "OS 8 はこれらを発行元からダウンロードし、すべてのアカウント用にインストールします。"
+    IDS_APPSSUBTITLE "OS はこれらを発行元からダウンロードし、すべてのアカウント用にインストールします。"
     IDS_APPS_COL_NAME "コンポーネント"
     IDS_APPS_COL_SOURCE "ダウンロード元"
     IDS_APPS_INSTALLED "%s (インストール済み)"
@@ -288,7 +288,7 @@ BEGIN
     IDS_PKGQ_CANCELLED "Skipped"
     IDS_PKGQ_SUMMARY "%lu of %lu installed"
     IDS_PKGQ_ACTIVE "%lu in progress"
-    IDS_OOBE_FINISHTITLE "OS 8 の準備をしています"
+    IDS_OOBE_FINISHTITLE "OS の準備をしています"
     IDS_OOBE_FINISHSUBTITLE "数分かかることがあります。コンピューターの電源を切らないでください。"
     IDS_OOBE_APPLY_REGION "言語、キーボードと入力方式を適用しています..."
     IDS_OOBE_APPLY_TIMEZONE "タイム ゾーンを設定しています..."
@@ -301,7 +301,7 @@ BEGIN
     IDS_OOBE_ACCOUNT_FAILED "アカウントを作成できませんでした (エラー %lu)。代わりに組み込みの User アカウントにサインインします。"
     IDS_OOBE_UNKNOWN_ERROR "不明なエラー"
     IDS_OOBE_STORAGETITLE "ストレージ全体を使う"
-    IDS_OOBE_STORAGESUBTITLE "OS 8 は、ドライブ C: を実行中のストレージ デバイス全体に広げることができます。"
+    IDS_OOBE_STORAGESUBTITLE "OS は、ドライブ C: を実行中のストレージ デバイス全体に広げることができます。"
     IDS_OOBE_STORAGE_INFO "ドライブ C: は %I64u MB で、空きは %I64u MB です。ストレージ デバイスの残りの部分はまだ使われていません。"
     IDS_OOBE_EXPAND_FAILED "ドライブ C: を拡張できませんでした (lntexpandstorage の終了コード %lu)。セットアップは続行します。後でコマンド プロンプトから lntexpandstorage を実行して、もう一度試すことができます。"
     IDS_OOBE_APPS_SPACE "選んだコンポーネントには約 %lu MB 必要です。ドライブ C: の空きは %I64u MB です。"
@@ -361,7 +361,7 @@ END
 STRINGTABLE
 BEGIN
     IDS_ACCOUNTTITLE "コンピューター名の設定とアカウントの作成"
-    IDS_CONFIGURE_SYSTEM "OS 8 を構成しています..."
+    IDS_CONFIGURE_SYSTEM "OS を構成しています..."
     IDS_CONFIG_FOLDERS "システム フォルダーとプロファイル フォルダーを作成しています"
     IDS_CONFIG_DEVICES "デバイス クラスをインストールしています"
     IDS_CONFIG_NETWORK "ネットワーク プロトコルをインストールしています"
@@ -402,7 +402,7 @@ BEGIN
     LTEXT "", IDC_TYPE_WINSIZE, 12, 57, 136, 9, SS_NOPREFIX
     RTEXT "", IDC_TYPE_LNTSIZE, 148, 57, 136, 9, SS_NOPREFIX
     LTEXT "既定で起動:", IDC_TYPE_DEFAULT_LABEL, 12, 73, 62, 9
-    AUTORADIOBUTTON "&OS 8", IDC_TYPE_DEFAULT_LIBERNT, 76, 72, 70, 10, WS_GROUP | WS_TABSTOP
+    AUTORADIOBUTTON "&OS", IDC_TYPE_DEFAULT_LIBERNT, 76, 72, 70, 10, WS_GROUP | WS_TABSTOP
     AUTORADIOBUTTON "", IDC_TYPE_DEFAULT_WINDOWS, 150, 72, 120, 10
     ICON "", IDC_TYPE_WARNICON, 12, 87, 10, 10, SS_ICON | SS_REALSIZEIMAGE
     LTEXT "", IDC_TYPE_WARNING, 28, 87, 262, 36, SS_NOPREFIX
@@ -412,23 +412,23 @@ END
 STRINGTABLE
 BEGIN
     IDS_TYPETITLE "インストールの種類"
-    IDS_TYPESUBTITLE "このコンピューターで OS 8 をどのように使うか選んでください。"
+    IDS_TYPESUBTITLE "このコンピューターで OS をどのように使うか選んでください。"
     IDS_TYPE_FOUND "このコンピューターには %s が %s にインストールされています。"
-    IDS_TYPE_ALONGSIDE "%s と並べて OS 8 をインストールする(&A)"
+    IDS_TYPE_ALONGSIDE "%s と並べて OS をインストールする(&A)"
     IDS_TYPE_SPLITSIZE "%s: %s"
     IDS_TYPE_SHRINKNOTE "スライダーをドラッグして領域を分けてください。%s のプログラムとファイルはそのまま残ります。パーティションは [次へ] を選ぶとすぐに縮小されます。"
     IDS_TYPE_HIBERNATED "%s は休止状態か高速スタートアップで終了しているため、パーティションのサイズを安全に変更できません。%s を起動してスタート メニューから [再起動] を選び、もう一度セットアップを起動してください。高速スタートアップは [コントロール パネル] > [電源オプション] で無効にすることもできます。"
-    IDS_TYPE_NOSPACE "%s には、OS 8 に必要な %I64u GB 以上の領域を空けるだけの空き領域がありません。空き領域を増やすか、[その他] を選んでください。"
-    IDS_TYPE_NORESIZE "%s のパーティションはサイズを変更できません。OS 8 の別のインストール先を選ぶには、[その他] を選んでください。"
-    IDS_TYPE_PLANNED "%s を %s に縮小しました。OS 8 は新しい %s のパーティションにインストールされます。"
-    IDS_TYPE_WARNING "既定では %s が起動します。OS 8 を起動するには、コンピューターの起動中にブート メニューを開き (通常は F12、F11、F9、Esc のいずれか)、OS 8 Boot Manager を選んでください。Windows の [設定] > [システム] > [回復] > [PC の起動をカスタマイズする] > [デバイスの使用] も使えます。"
+    IDS_TYPE_NOSPACE "%s には、OS に必要な %I64u GB 以上の領域を空けるだけの空き領域がありません。空き領域を増やすか、[その他] を選んでください。"
+    IDS_TYPE_NORESIZE "%s のパーティションはサイズを変更できません。OS の別のインストール先を選ぶには、[その他] を選んでください。"
+    IDS_TYPE_PLANNED "%s を %s に縮小しました。OS は新しい %s のパーティションにインストールされます。"
+    IDS_TYPE_WARNING "既定では %s が起動します。OS を起動するには、コンピューターの起動中にブート メニューを開き (通常は F12、F11、F9、Esc のいずれか)、OS Boot Manager を選んでください。Windows の [設定] > [システム] > [回復] > [PC の起動をカスタマイズする] > [デバイスの使用] も使えます。"
     IDS_TYPE_CONFIRM_TITLE "今すぐ %s のサイズを変更しますか?"
-    IDS_TYPE_CONFIRM "インストールの残りの処理より先に、%s をすぐに %s から %s に縮小し、OS 8 に %s を割り当てます。残したいファイルがバックアップされていることを確認してください。"
+    IDS_TYPE_CONFIRM "インストールの残りの処理より先に、%s をすぐに %s から %s に縮小し、OS に %s を割り当てます。残したいファイルがバックアップされていることを確認してください。"
     IDS_TYPE_WINDOWS11 "Windows 11"
     IDS_TYPE_WINDOWS10 "Windows 10"
     IDS_TYPE_WINDOWS "Windows"
     IDS_READY_DEFAULTOS "既定で起動: %s"
-    IDS_TYPE_LIBERNT "OS 8"
+    IDS_TYPE_LIBERNT "OS"
 END
 
 IDD_UPGRADEPAGE DIALOGEX 0, 0, 290, 160
@@ -440,29 +440,29 @@ BEGIN
     AUTORADIOBUTTON "", IDC_UPGRADE_NEW, 0, 36, 290, 10, WS_GROUP | WS_TABSTOP
     LTEXT "", IDC_UPGRADE_NOTE, 0, 56, 290, 44, SS_NOPREFIX
     LTEXT "既定で起動:", IDC_UPGRADE_DEFAULT_LABEL, 0, 105, 74, 9
-    AUTORADIOBUTTON "&OS 8", IDC_UPGRADE_DEFAULT_LIBERNT, 76, 104, 70, 10, WS_GROUP | WS_TABSTOP
+    AUTORADIOBUTTON "&OS", IDC_UPGRADE_DEFAULT_LIBERNT, 76, 104, 70, 10, WS_GROUP | WS_TABSTOP
     AUTORADIOBUTTON "", IDC_UPGRADE_DEFAULT_WINDOWS, 150, 104, 140, 10
     LTEXT "", IDC_UPGRADE_WARNING, 0, 118, 290, 40, SS_NOPREFIX
 END
 
 STRINGTABLE
 BEGIN
-    IDS_UPGRADETITLE "OS 8 のアップグレード"
-    IDS_UPGRADESUBTITLE "このコンピューターには OS 8 がすでにインストールされています。"
-    IDS_UPGRADE_NEW_INSTALL "カスタム: OS 8 を新しくインストールする (上級者向け)(&C)"
-    IDS_UPGRADE_NEW_COPY "アップグレードしない: 代わりにこの OS 8 をセットアップする(&D)"
+    IDS_UPGRADETITLE "OS のアップグレード"
+    IDS_UPGRADESUBTITLE "このコンピューターには OS がすでにインストールされています。"
+    IDS_UPGRADE_NEW_INSTALL "カスタム: OS を新しくインストールする (上級者向け)(&C)"
+    IDS_UPGRADE_NEW_COPY "アップグレードしない: 代わりにこの OS をセットアップする(&D)"
     IDS_UPGRADE_ENTRY "%s - %s"
-    IDS_UPGRADE_EARLIER "以前の OS 8 ビルド"
-    IDS_UPGRADE_NOTE "アップグレードでは、OS 8 のシステム ファイルをこのバージョンに置き換えます。ファイル、インストールしたアプリ、ユーザー アカウント、設定はそのまま残ります。\n\nこのバージョン: %s"
-    IDS_UPGRADE_HIBERNATED "%s の OS 8 は休止状態のため、安全にアップグレードできません。いったん起動して完全にシャットダウンしてから、もう一度セットアップを開始してください。"
+    IDS_UPGRADE_EARLIER "以前の OS ビルド"
+    IDS_UPGRADE_NOTE "アップグレードでは、OS のシステム ファイルをこのバージョンに置き換えます。ファイル、インストールしたアプリ、ユーザー アカウント、設定はそのまま残ります。\n\nこのバージョン: %s"
+    IDS_UPGRADE_HIBERNATED "%s の OS は休止状態のため、安全にアップグレードできません。いったん起動して完全にシャットダウンしてから、もう一度セットアップを開始してください。"
     IDS_UPGRADE_READYTITLE "アップグレードの準備ができました"
-    IDS_UPGRADE_READYSUBTITLE "選んだ内容を確認してください。[アップグレード] をクリックすると、OS 8 のアップグレードを開始します。"
+    IDS_UPGRADE_READYSUBTITLE "選んだ内容を確認してください。[アップグレード] をクリックすると、OS のアップグレードを開始します。"
     IDS_UPGRADEBTN "アップグレード(&U)"
-    IDS_READY_UPGRADE "%s の OS 8 を %s から %s にアップグレードします。"
-    IDS_READY_UPGRADE_KEEP "ファイル、アプリ、ユーザー アカウント、設定はそのまま残ります。OS 8 のシステム ファイル、システムのレジストリ エントリ、ブートローダーを置き換えます。パーティションの作成、削除、フォーマットは行いません。"
-    IDS_UPGRADE_PROCESSTITLE "OS 8 をアップグレードしています"
+    IDS_READY_UPGRADE "%s の OS を %s から %s にアップグレードします。"
+    IDS_READY_UPGRADE_KEEP "ファイル、アプリ、ユーザー アカウント、設定はそのまま残ります。OS のシステム ファイル、システムのレジストリ エントリ、ブートローダーを置き換えます。パーティションの作成、削除、フォーマットは行いません。"
+    IDS_UPGRADE_PROCESSTITLE "OS をアップグレードしています"
     IDS_UPGRADE_PROCESSSUBTITLE "システム ファイルを置き換え、レジストリを更新し、ブートローダーをインストールしています。ファイル、アプリ、設定はそのまま残ります。数分かかることがあります。"
-    IDS_UPGRADE_DONETITLE "OS 8 のアップグレードが完了しました"
+    IDS_UPGRADE_DONETITLE "OS のアップグレードが完了しました"
 END
 
 IDD_UPDATECHECKPAGE DIALOGEX 0, 0, 290, 160
@@ -492,13 +492,13 @@ END
 
 STRINGTABLE
 BEGIN
-    IDS_UPDATE_CHECKTITLE "OS 8 Update"
-    IDS_UPDATE_CHECKSUBTITLE "OS 8 の新しいバージョンを確認しています。"
+    IDS_UPDATE_CHECKTITLE "OS Update"
+    IDS_UPDATE_CHECKSUBTITLE "OS の新しいバージョンを確認しています。"
     IDS_UPDATE_CHECKING "更新プログラムを確認しています..."
-    IDS_UPDATE_UNKNOWNBUILD "インストール済みのビルド番号が不明なため、OS 8 は更新プログラムを確認できません。"
-    IDS_UPDATE_UPTODATE "OS 8 は最新の状態です (ビルド %lu)。"
+    IDS_UPDATE_UNKNOWNBUILD "インストール済みのビルド番号が不明なため、OS は更新プログラムを確認できません。"
+    IDS_UPDATE_UPTODATE "OS は最新の状態です (ビルド %lu)。"
     IDS_UPDATE_CHECKFAILED "更新プログラムを確認できませんでした (エラー 0x%08lx)。ネットワーク接続を確認して、後でもう一度お試しください。"
-    IDS_UPDATE_TITLE "OS 8 の更新プログラムを利用できます"
+    IDS_UPDATE_TITLE "OS の更新プログラムを利用できます"
     IDS_UPDATE_SUBTITLE "%s (更新プログラム %lu)"
     IDS_UPDATE_SIZE "ダウンロード サイズ: %s"
     IDS_UPDATE_DOWNLOADBTN "ダウンロード(&D)"
@@ -513,11 +513,11 @@ BEGIN
     IDS_UPDATE_STAGEFAILED "更新プログラムを準備できませんでした (エラー 0x%08lx)。"
     IDS_UPDATE_READYTITLE "再起動して更新プログラムをインストールしてください"
     IDS_UPDATE_READYSUBTITLE "更新プログラムは再起動中にインストールされます。"
-    IDS_UPDATE_READYTEXT "%s の準備ができました。コンピューターを再起動すると、OS 8 は起動する前にこれをインストールし、ファイル、アプリ、設定を残したまま、もう一度再起動して完了します。数分かかります。\n\n再起動する前に作業内容を保存してください。"
-    IDS_UPDATE_NOTIFYTITLE "OS 8 の更新プログラムを利用できます"
+    IDS_UPDATE_READYTEXT "%s の準備ができました。コンピューターを再起動すると、OS は起動する前にこれをインストールし、ファイル、アプリ、設定を残したまま、もう一度再起動して完了します。数分かかります。\n\n再起動する前に作業内容を保存してください。"
+    IDS_UPDATE_NOTIFYTITLE "OS の更新プログラムを利用できます"
     IDS_UPDATE_NOTIFYTEXT "%s を利用できます。この通知を選ぶと、新機能を確認してダウンロードできます。"
     IDS_UPDATE_NOTIFYSTAGED "%s をインストールする準備ができました。コンピューターを再起動してインストールしてください。"
-    IDS_UPDATE_COMPLETETITLE "OS 8 の更新を完了しています"
+    IDS_UPDATE_COMPLETETITLE "OS の更新を完了しています"
     IDS_UPDATE_COMPLETESUBTITLE "ファイル、アプリ、設定はそのまま残ります。完了するとコンピューターが再起動します。"
     IDS_UPDATE_COMPLETE_REGISTRY "システムの設定を更新しています"
     IDS_UPDATE_COMPLETE_COMPONENTS "システム コンポーネントを構成しています"
@@ -531,62 +531,62 @@ END
 
 STRINGTABLE
 BEGIN
-    IDS_HOST_STARTTITLE "OS 8 のインストールまたはアップグレード"
-    IDS_HOST_STARTSUBTITLE "このコンピューターには OS 8 がすでにインストールされています。"
-    IDS_HOST_INSTALLNEW "%s と並べて新しい OS 8 をインストールする(&I)"
-    IDS_HOST_UPGRADENOTE "アップグレードでは、OS 8 のシステム ファイルをこのバージョンに置き換えます。ファイル、インストールしたアプリ、ユーザー アカウント、設定はそのまま残ります。コンピューターが再起動し、起動中にアップグレードをインストールします。\n\nこのバージョン: %s"
-    IDS_HOST_INSTALLNOTE "%s の領域の一部から新しいパーティションを作成し、コンピューターを再起動して OS 8 セットアップからそこに OS 8 をインストールします。\n\nこのバージョン: %s"
+    IDS_HOST_STARTTITLE "OS のインストールまたはアップグレード"
+    IDS_HOST_STARTSUBTITLE "このコンピューターには OS がすでにインストールされています。"
+    IDS_HOST_INSTALLNEW "%s と並べて新しい OS をインストールする(&I)"
+    IDS_HOST_UPGRADENOTE "アップグレードでは、OS のシステム ファイルをこのバージョンに置き換えます。ファイル、インストールしたアプリ、ユーザー アカウント、設定はそのまま残ります。コンピューターが再起動し、起動中にアップグレードをインストールします。\n\nこのバージョン: %s"
+    IDS_HOST_INSTALLNOTE "%s の領域の一部から新しいパーティションを作成し、コンピューターを再起動して OS セットアップからそこに OS をインストールします。\n\nこのバージョン: %s"
     IDS_HOST_SHRINKNOTE "スライダーをドラッグして領域を分けてください。%s のプログラムとファイルはそのまま残ります。インストールを開始すると、Windows がパーティションを縮小します。"
-    IDS_HOST_NOSPACE "%s には、OS 8 に必要な %I64u GB 以上の領域を空けるだけの空き領域がありません。%s の空き領域を増やしてから、もう一度セットアップを開始してください。"
-    IDS_HOST_NORESIZE "Windows で %s のパーティションをどこまで縮小できるか確認できないため (エラー 0x%08lx)、OS 8 用の領域を確保できません。"
+    IDS_HOST_NOSPACE "%s には、OS に必要な %I64u GB 以上の領域を空けるだけの空き領域がありません。%s の空き領域を増やしてから、もう一度セットアップを開始してください。"
+    IDS_HOST_NORESIZE "Windows で %s のパーティションをどこまで縮小できるか確認できないため (エラー 0x%08lx)、OS 用の領域を確保できません。"
     IDS_HOST_READYSUBTITLE "選んだ内容を確認してください。[インストール] をクリックすると、ディスクの変更が始まります。"
     IDS_HOST_READY_SHRINK "%s (%s) を %s から %s に縮小します。"
-    IDS_HOST_READY_CREATE "その後ろに OS 8 用の新しい %s パーティションを作成します。"
-    IDS_HOST_READY_PREPARED "以前にセットアップが準備した %s パーティションに OS 8 をインストールします。"
-    IDS_HOST_READY_RESTART "OS 8 イメージ (%s) をそのパーティションにコピーし、コンピューターを再起動して OS 8 セットアップからそこにインストールします。それまでは他の変更は行われません。"
-    IDS_HOST_READY_UPGRADE "OS 8 イメージ (%s) を OS 8 パーティションにコピーしてコンピューターを再起動します。起動中にアップグレードをインストールし、管理者のサインイン時に完了します。"
-    IDS_HOST_PROCESSTITLE "OS 8 セットアップを準備しています"
+    IDS_HOST_READY_CREATE "その後ろに OS 用の新しい %s パーティションを作成します。"
+    IDS_HOST_READY_PREPARED "以前にセットアップが準備した %s パーティションに OS をインストールします。"
+    IDS_HOST_READY_RESTART "OS イメージ (%s) をそのパーティションにコピーし、コンピューターを再起動して OS セットアップからそこにインストールします。それまでは他の変更は行われません。"
+    IDS_HOST_READY_UPGRADE "OS イメージ (%s) を OS パーティションにコピーしてコンピューターを再起動します。起動中にアップグレードをインストールし、管理者のサインイン時に完了します。"
+    IDS_HOST_PROCESSTITLE "OS セットアップを準備しています"
     IDS_HOST_PROCESSSUBTITLE "ディスクとブート メニューを準備しています。完了するとコンピューターが再起動します。"
     IDS_HOST_STEP_SHRINK "%s を縮小しています..."
-    IDS_HOST_STEP_CREATE "OS 8 パーティションを作成しています..."
-    IDS_HOST_STEP_FORMAT "OS 8 パーティションをフォーマットしています..."
-    IDS_HOST_STEP_COPY "OS 8 イメージをコピーしています..."
+    IDS_HOST_STEP_CREATE "OS パーティションを作成しています..."
+    IDS_HOST_STEP_FORMAT "OS パーティションをフォーマットしています..."
+    IDS_HOST_STEP_COPY "OS イメージをコピーしています..."
     IDS_HOST_STEP_CHECK "コピーしたイメージを確認しています..."
-    IDS_HOST_STEP_BOOT "ブート メニューに OS 8 セットアップを追加しています..."
+    IDS_HOST_STEP_BOOT "ブート メニューに OS セットアップを追加しています..."
     IDS_HOST_STEP_STAGE "アップグレードを準備しています..."
     IDS_HOST_PROGRESS "%I64u MB / %I64u MB"
-    IDS_HOST_DONETITLE "OS 8 セットアップの準備ができました"
-    IDS_HOST_DONE "インストールの準備が完了しました。数秒後にコンピューターが再起動し、OS 8 セットアップが起動します。先に他のアプリの作業内容を保存するか、[後で] を選んで次にコンピューターを再起動したときに開始してください。"
+    IDS_HOST_DONETITLE "OS セットアップの準備ができました"
+    IDS_HOST_DONE "インストールの準備が完了しました。数秒後にコンピューターが再起動し、OS セットアップが起動します。先に他のアプリの作業内容を保存するか、[後で] を選んで次にコンピューターを再起動したときに開始してください。"
     IDS_HOST_UPGRADEDONETITLE "アップグレードの準備ができました"
     IDS_HOST_UPGRADEDONE "アップグレードの準備が完了しました。数秒後にコンピューターが再起動し、起動中にアップグレードをインストールします。先に他のアプリの作業内容を保存するか、[後で] を選んで次にコンピューターを再起動したときに開始してください。"
-    IDS_HOST_FAILEDTITLE "OS 8 を準備できませんでした"
+    IDS_HOST_FAILEDTITLE "OS を準備できませんでした"
     IDS_HOST_FAILED "次の手順で停止しました: %s\n\nエラー %lu (0x%08lx)。"
-    IDS_HOST_CANNOTTITLE "Windows から OS 8 をインストールできません"
-    IDS_HOST_NOTMEDIA "OS 8 イメージからセットアップを起動してください。エクスプローラーで OS 8 の .iso ファイルを開き、開いたドライブから setup.exe を実行してください。"
-    IDS_HOST_WRONGARCH "この OS 8 イメージは、このコンピューターとは別のプロセッサ アーキテクチャ用です。このコンピューター用の OS 8 イメージをダウンロードしてください。"
-    IDS_HOST_NOUEFI "Windows はレガシ BIOS モードで起動しています。Windows からのインストールは UEFI モードで起動しているコンピューターでのみ行えます。OS 8 イメージから直接コンピューターを起動してください。"
-    IDS_HOST_NOGPT "Windows があるディスクは GPT パーティション形式ではありません。Windows からのインストールは GPT ディスクでのみ行えます。OS 8 イメージから直接コンピューターを起動してください。"
+    IDS_HOST_CANNOTTITLE "Windows から OS をインストールできません"
+    IDS_HOST_NOTMEDIA "OS イメージからセットアップを起動してください。エクスプローラーで OS の .iso ファイルを開き、開いたドライブから setup.exe を実行してください。"
+    IDS_HOST_WRONGARCH "この OS イメージは、このコンピューターとは別のプロセッサ アーキテクチャ用です。このコンピューター用の OS イメージをダウンロードしてください。"
+    IDS_HOST_NOUEFI "Windows はレガシ BIOS モードで起動しています。Windows からのインストールは UEFI モードで起動しているコンピューターでのみ行えます。OS イメージから直接コンピューターを起動してください。"
+    IDS_HOST_NOGPT "Windows があるディスクは GPT パーティション形式ではありません。Windows からのインストールは GPT ディスクでのみ行えます。OS イメージから直接コンピューターを起動してください。"
     IDS_HOST_NOESP "Windows を起動している EFI システム パーティションが見つかりません (エラー %lu)。"
-    IDS_HOST_ESPFULL "EFI システム パーティションには、OS 8 セットアップの起動ファイル用に %s の空き領域が必要です。"
+    IDS_HOST_ESPFULL "EFI システム パーティションには、OS セットアップの起動ファイル用に %s の空き領域が必要です。"
     IDS_HOST_SECUREBOOT_TITLE "先にセキュア ブートを無効にしてください"
-    IDS_HOST_SECUREBOOT "セキュア ブートが有効になっています。OS 8 のブートローダーはセキュア ブート用に署名されていないため、このままでは起動できません。ファームウェアの設定でセキュア ブートを無効にし、Windows を起動してから、もう一度セットアップを開始してください。"
+    IDS_HOST_SECUREBOOT "セキュア ブートが有効になっています。OS のブートローダーはセキュア ブート用に署名されていないため、このままでは起動できません。ファームウェアの設定でセキュア ブートを無効にし、Windows を起動してから、もう一度セットアップを開始してください。"
     IDS_HOST_FIRMWAREBTN "再起動してファームウェア設定を開く"
-    IDS_HOST_PENDING_TITLE "OS 8 セットアップを続行できます"
-    IDS_HOST_PENDING "このコンピューターには OS 8 用の %s パーティションがすでに準備されています。イメージをもう一度コピーして OS 8 セットアップに再起動するか、準備を取り消して領域を %s に戻すか選んでください。"
+    IDS_HOST_PENDING_TITLE "OS セットアップを続行できます"
+    IDS_HOST_PENDING "このコンピューターには OS 用の %s パーティションがすでに準備されています。イメージをもう一度コピーして OS セットアップに再起動するか、準備を取り消して領域を %s に戻すか選んでください。"
     IDS_HOST_CONTINUEBTN "インストールを続行する"
     IDS_HOST_UNDOBTN "準備を取り消す"
     IDS_HOST_UNDONE "準備を取り消し、領域を %s に戻しました。"
-    IDS_HOST_UNDOFAILED "準備を完全には取り消せませんでした (エラー %lu、0x%08lx)。[ディスクの管理] で OS 8 パーティションを削除し、%s を拡張してください。"
-    IDS_HOST_INUSE "%s の OS 8 のアップグレードが完了していません。いったん OS 8 を起動してアップグレードを完了するか元に戻してから、もう一度セットアップを開始してください。"
-    IDS_HOST_NOSTORE "%s の OS 8 のブート構成が見つからないため、Windows からアップグレードできません。OS 8 を起動して OS 8 Update でアップグレードするか、OS 8 イメージからコンピューターを起動してください。"
+    IDS_HOST_UNDOFAILED "準備を完全には取り消せませんでした (エラー %lu、0x%08lx)。[ディスクの管理] で OS パーティションを削除し、%s を拡張してください。"
+    IDS_HOST_INUSE "%s の OS のアップグレードが完了していません。いったん OS を起動してアップグレードを完了するか元に戻してから、もう一度セットアップを開始してください。"
+    IDS_HOST_NOSTORE "%s の OS のブート構成が見つからないため、Windows からアップグレードできません。OS を起動して OS Update でアップグレードするか、OS イメージからコンピューターを起動してください。"
     IDS_HOST_NOTADMIN "セットアップには管理者権限が必要です。もう一度起動し、管理者の確認画面で許可してください。"
-    IDS_HOST_LOWSPACE "%s の OS 8 パーティションには、アップグレード イメージ用に %s の空き領域が必要です。"
+    IDS_HOST_LOWSPACE "%s の OS パーティションには、アップグレード イメージ用に %s の空き領域が必要です。"
     IDS_HOST_VOLUMEERRORS "%s にファイル システムのエラーがあるため、Windows で縮小できません。管理者として ""chkdsk %s /f"" を実行し、コンピューターを再起動してドライブを修復してから、もう一度セットアップを開始してください。"
-    IDS_HOST_CHECKINGSIZE "%s から OS 8 に割り当てられる領域のサイズを確認しています..."
-    IDS_HOST_IMAGENOTE "%s の領域の一部から新しいパーティションを作成し、このイメージからそこに OS 8 をインストールします。その後、コンピューターが再起動して OS 8 が起動します。\n\nこのバージョン: %s"
-    IDS_HOST_READY_IMAGE "イメージ (%s) からそのパーティションに OS 8 をインストールしてブート メニューに追加し、コンピューターを再起動して OS 8 を起動します。"
-    IDS_HOST_IMAGEPROCESSTITLE "OS 8 をインストールしています"
-    IDS_HOST_STEP_INSTALLBOOT "ブート メニューに OS 8 を追加しています..."
-    IDS_HOST_INSTALLEDTITLE "OS 8 がインストールされました"
-    IDS_HOST_INSTALLED "OS 8 をインストールしました。数秒後にコンピューターが再起動して OS 8 が起動します。先に他のアプリの作業内容を保存するか、[後で] を選んで次にコンピューターを再起動したときに起動してください。"
+    IDS_HOST_CHECKINGSIZE "%s から OS に割り当てられる領域のサイズを確認しています..."
+    IDS_HOST_IMAGENOTE "%s の領域の一部から新しいパーティションを作成し、このイメージからそこに OS をインストールします。その後、コンピューターが再起動して OS が起動します。\n\nこのバージョン: %s"
+    IDS_HOST_READY_IMAGE "イメージ (%s) からそのパーティションに OS をインストールしてブート メニューに追加し、コンピューターを再起動して OS を起動します。"
+    IDS_HOST_IMAGEPROCESSTITLE "OS をインストールしています"
+    IDS_HOST_STEP_INSTALLBOOT "ブート メニューに OS を追加しています..."
+    IDS_HOST_INSTALLEDTITLE "OS がインストールされました"
+    IDS_HOST_INSTALLED "OS をインストールしました。数秒後にコンピューターが再起動して OS が起動します。先に他のアプリの作業内容を保存するか、[後で] を選んで次にコンピューターを再起動したときに起動してください。"
 END

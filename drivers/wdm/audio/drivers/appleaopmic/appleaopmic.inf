@@ -75,12 +75,12 @@ HKR,,FriendlyName,,%AppleAopMic.TopologyName%
 appleaopmic.sys=1
 
 [Strings]
-LiberNT="OS 8"
+LiberNT="OS"
 AppleAopMic.DeviceDesc="Apple Built-in Microphones"
-AppleAopMic.ServiceDesc="OS 8 Apple AOP Microphone Driver"
+AppleAopMic.ServiceDesc="OS Apple AOP Microphone Driver"
 AppleAopMic.WaveName="Microphone Array"
 AppleAopMic.TopologyName="Microphone Array Topology"
-DiskName="OS 8 Installation Media"
+DiskName="OS Installation Media"
 Proxy.CLSID="{17CCA71B-ECD7-11D0-B908-00A0C9223196}"
 KSCATEGORY_AUDIO="{6994AD04-93EF-11D0-A3CC-00A0C9223196}"
 KSCATEGORY_CAPTURE="{65E8773D-8F56-11D0-A3B9-00A0C9223196}"

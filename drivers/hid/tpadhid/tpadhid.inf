@@ -45,7 +45,7 @@ ServiceBinary = %12%\mouclass.sys
 LoadOrderGroup = Pointer Class
 
 [Strings]
-LiberNT = "OS 8 Project"
+LiberNT = "OS Project"
 StdMfg = "(Standard mice)"
 TpadHid.DeviceDesc = "HID Precision Touchpad"
-TpadHid.ServiceDesc = "OS 8 HID Precision Touchpad Driver"
+TpadHid.ServiceDesc = "OS HID Precision Touchpad Driver"

@@ -13,7 +13,7 @@ BEGIN
     IDS_OPTION_REQUIRED "A required option is missing from the command-line.\nEnsure that %s or %s is specified.\n"
     IDS_IMAGE_NOT_FOUND "The specified image does not exist in the specified image container.\nCheck the image container first for existing images.\n"
     IDS_INVALID_ARGUMENTS "An error occurred while processing the command.\nEnsure that the command-line arguments are valid. For more information, review the log file.\n"
-    IDS_UNSUPPORTED_COMMAND "The /%s command is unavailable in OS 8 DISM.\n"
+    IDS_UNSUPPORTED_COMMAND "The /%s command is unavailable in OS DISM.\n"
 END
 
 STRINGTABLE
@@ -239,7 +239,7 @@ For help on a command, specify the command immediately before /?.\n\
       DISM.exe /Cleanup-Mountpoints\n\
 \n"
     IDS_HELP_SERVICING "\n\
-WINDOWS SERVICING SWITCHES (UNAVAILABLE IN LIBERNT):\n\
+WINDOWS SERVICING SWITCHES (UNAVAILABLE IN OS):\n\
 \n\
   /Image:<path>            - Selects an offline Windows installation.\n\
   /Online                  - Selects the running Windows installation.\n\

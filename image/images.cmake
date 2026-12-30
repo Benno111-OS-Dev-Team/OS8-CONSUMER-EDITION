@@ -80,7 +80,7 @@ if(DEFINED EFI_PLATFORM_ID)
     os8_mac_fatten_args(_efisys_mac_files EFI/BOOT EFI/LiberNT/Boot)
     set(_efisys_label EFIBOOT)
     if(OS8_MAC_RESOURCES)
-        set(_efisys_label "OS 8")
+        set(_efisys_label "OS")
     endif()
     set(_efisys_depends native-fatten ${_uefi_loader_deps} ${OS8_MAC_RESOURCES})
     set(_uefi_driver_fatten_options)
@@ -155,8 +155,8 @@ endif()
 file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/bootfiles.sort ${ISO_SORT_FILE_DATA})
 
 # ISO image identifier names
-set(ISO_MANUFACTURER "OS 8 Project") # For both the publisher and the preparer
-set(ISO_VOLNAME      "OS 8")         # For both the Volume ID and the Volume set ID
+set(ISO_MANUFACTURER "OS Project") # For both the publisher and the preparer
+set(ISO_VOLNAME      "OS")         # For both the Volume ID and the Volume set ID
 
 # ISO image options
 # Preserve Windows DLL names such as avformat-62.dll in the primary ISO directory.
@@ -272,7 +272,7 @@ function(image_list_command _image _var)
         -DSYSTEM_DIR=Windows
         -DSYSTEM_CATALOG=${CMAKE_CURRENT_BINARY_DIR}/${_image}
         -DINVENTORY=${CMAKE_CURRENT_BINARY_DIR}/${_image}.files
-        "-DINVENTORY_HEADER=OS 8 ${KERNEL_VERSION} ${KERNEL_VERSION_BUILD}-${REVISION}"
+        "-DINVENTORY_HEADER=OS ${KERNEL_VERSION} ${KERNEL_VERSION_BUILD}-${REVISION}"
         -DINVENTORY_BUILD=${LIBERNT_BUILD_NUMBER}
         -DINVENTORY_IMAGE=${_image}
         -P ${REACTOS_SOURCE_DIR}/sdk/cmake/optional_files.cmake)
@@ -791,9 +791,9 @@ foreach(_argument IN LISTS _liberntimg_mbr_args _liberntimg_leading_args)
 endforeach()
 
 # TODO: budget the profiler symbols of liberntvhd for its own partition; the fixed system partition leaves none once the payload outgrows it
-set(_preinstall_boot_label LIBERNTBOOT)
+set(_preinstall_boot_label OSBOOT)
 if(OS8_MAC_RESOURCES)
-    set(_preinstall_boot_label "OS 8")
+    set(_preinstall_boot_label "OS")
 endif()
 add_custom_command(
     OUTPUT ${_preinstall_boot_partition_file}

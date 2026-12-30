@@ -12,10 +12,10 @@
 #define BM_EXTRA_ITEMS     3
 #define BM_NAME_CHARS      64
 #define BM_STORE_NAME      L"BCD"
-#define BM_DEFAULT_TITLE   L"Boot Manager"
+#define BM_DEFAULT_TITLE   L"OS Boot Manager"
 #define BM_BOOT_TIMEOUT    3
 #define BM_WINDOWS_TITLE   L"Windows Boot Manager"
-#define BM_LIBERNT_TITLE   L"OS 8"
+#define BM_LIBERNT_TITLE   L"OS"
 #define BM_LIBERNT_ENTRY   L"{354fa6e5-5e45-49af-91bf-1fd2754e470a}"
 #define BM_INSTALL_IMAGE_OPTION L"INSTALLIMAGE="
 #define BM_SYNC_URL_OPTION L"HTTPSYNCURL="
@@ -145,6 +145,10 @@ BmGetStoreDescription(
         else if (Windows)
             BcdGetString(&BootMgr, BcdLibraryString_Description, Description, Chars);
     }
+
+    if (!Windows && (_wcsicmp(Description, L"LiberNT") == 0 ||
+                     _wcsicmp(Description, L"OS 8") == 0))
+        RtlStringCchCopyW(Description, Chars, BM_LIBERNT_TITLE);
 
     FwFreePages(Store, Size);
     if (BmStore)
@@ -626,7 +630,7 @@ BmCountLiberNTStart(
     }
     if (Starts >= BM_FAILED_STARTS && Startup->Profile == 0 && !Entry->EditedOptions && !BmIsNetworkUpdateEntry(Entry))
     {
-        FwPrint(L"\r\nLiberNT did not finish starting the last %lu times; starting Safe mode.\r\n", Starts);
+        FwPrint(L"\r\nOS did not finish starting the last %lu times; starting Safe mode.\r\n", Starts);
         if (FwDebugEnabled)
             DbgPrint("Boot manager: %lu unfinished starts of %ls, starting Safe mode\n", Starts, Entry->Description);
         *Recovery = *Startup;
@@ -663,7 +667,7 @@ BmStartSelectedApplication(
         Startup->Profile != BM_PROFILE_SAFE_MODE_NETWORK && !FwDebugEnabled)
     {
         FwDebugEnable();
-        FwDebugAnnounce("OS 8 Boot Manager", TRUE);
+        FwDebugAnnounce("OS Boot Manager", TRUE);
     }
 
     if (FwDebugEnabled && Startup->Profile != 0)
@@ -722,7 +726,7 @@ BmStartEntry(
     BOOLEAN Os8 = !Entry->FirmwareDevice && _wcsicmp(Entry->Id, BM_LIBERNT_ENTRY) == 0;
 
     if (Os8)
-        BootUiShowStartupLogo(0, "Starting OS 8");
+        BootUiShowStartupLogo(0, "Starting OS");
     FbGuiVtbl.UnInitialize();
     if (!Os8)
         GuiShowFirmwareLogo();
@@ -1087,7 +1091,7 @@ BlMain(VOID)
     ULONG Size, Default = 0, DefaultTool = MAXULONG, Sequence, i;
     LONG Timeout;
 
-    FwDebugAnnounce("OS 8 Boot Manager", TRUE);
+    FwDebugAnnounce("OS Boot Manager", TRUE);
     Store = BmReadStore(BmStorePath, RTL_NUMBER_OF(BmStorePath), &Size);
 
     RtlStringCchCopyW(BmTitle, RTL_NUMBER_OF(BmTitle), BM_DEFAULT_TITLE);
@@ -1102,12 +1106,15 @@ BlMain(VOID)
             BcdGetBoolean(&BootMgr, BcdLibraryBoolean_DebuggerEnabled, &Debug) && Debug)
         {
             FwDebugEnable();
-            FwDebugAnnounce("OS 8 Boot Manager", TRUE);
+            FwDebugAnnounce("OS Boot Manager", TRUE);
         }
 
         BmStore = Store;
         BmStoreSize = Size;
         BmGetDescription(BmTitle, RTL_NUMBER_OF(BmTitle));
+        if (_wcsicmp(BmTitle, L"LiberNT Boot Manager") == 0 ||
+            _wcsicmp(BmTitle, L"OS 8 Boot Manager") == 0)
+            RtlStringCchCopyW(BmTitle, RTL_NUMBER_OF(BmTitle), BM_DEFAULT_TITLE);
         BmCount = BmEnumerateEntries(BmEntries, RTL_NUMBER_OF(BmEntries), &Default);
         Sequence = BmTakeBootSequence();
         if (Sequence != 0)
@@ -1123,7 +1130,13 @@ BlMain(VOID)
         for (i = 0; i < BmCount; i++)
         {
             if (_wcsicmp(BmEntries[i].Id, BM_LIBERNT_ENTRY) == 0)
+            {
                 BmLiberNTEntry = i;
+                if (_wcsicmp(BmEntries[i].Description, L"LiberNT") == 0 ||
+                    _wcsicmp(BmEntries[i].Description, L"OS 8") == 0)
+                    RtlStringCchCopyW(BmEntries[i].Description,
+                                      RTL_NUMBER_OF(BmEntries[i].Description), BM_LIBERNT_TITLE);
+            }
         }
 
         BmToolCount = BmEnumerateToolEntries(BmTools, RTL_NUMBER_OF(BmTools), &DefaultTool);

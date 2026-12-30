@@ -432,7 +432,7 @@ CurrentPointerSize()
 bool
 ApplyPointer(PointerStyle style, COLORREF color, int size)
 {
-    static const LPCWSTR Schemes[] = { L"OS 8 Default", L"OS 8 Black", L"OS 8 Inverted", L"OS 8 Default" };
+    static const LPCWSTR Schemes[] = { L"OS Default", L"OS Black", L"OS Inverted", L"OS Default" };
     bool generate, ok = true;
     std::wstring directory;
     HMODULE user32 = GetModuleHandleW(L"user32.dll");

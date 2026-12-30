@@ -52,7 +52,7 @@ ServiceBinary = %12%\hidbthle.sys
 LoadOrderGroup = Base
 
 [Strings]
-LiberNT = "OS 8 Project"
+LiberNT = "OS Project"
 StdMfg = "(Standard system devices)"
 HidBthLE.DeviceDesc = "Bluetooth Low Energy HID Device"
 HidBthLE.ServiceDesc = "Bluetooth Low Energy HID Miniport"

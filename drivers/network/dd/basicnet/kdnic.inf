@@ -48,5 +48,5 @@ ServiceBinary  = %12%\kdnic.sys
 LoadOrderGroup = NDIS
 
 [Strings]
-LiberNT = "OS 8 Project"
-KdNic.DeviceDesc = "OS 8 Kernel Debug Network Adapter"
+LiberNT = "OS Project"
+KdNic.DeviceDesc = "OS Kernel Debug Network Adapter"

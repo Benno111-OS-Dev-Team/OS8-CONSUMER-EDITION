@@ -37,10 +37,10 @@ ServiceBinary=%12%\vmsvga.sys
 LoadOrderGroup=Video
 
 [Strings]
-LiberNT="OS 8 Project"
+LiberNT="OS Project"
 StdMfg="(Standard display types)"
 vmsvga.DeviceDesc="VMware SVGA II (2D)"
-vmsvga.ServiceDesc="OS 8 VMware SVGA II (2D) Driver"
+vmsvga.ServiceDesc="OS VMware SVGA II (2D) Driver"
 REG_MULTI_SZ=0x00010000
 REG_DWORD=0x00010001
 REG_SZ=0x00000000

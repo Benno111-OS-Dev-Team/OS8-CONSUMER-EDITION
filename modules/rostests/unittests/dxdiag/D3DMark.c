@@ -134,7 +134,7 @@ static VOID TestFacingTheViewer(VOID)
                     Count[i]++;
 
     for (i = 0; i < ARRAYSIZE(Expected); ++i)
-        ok(Count[i] > 0, "OS 8 logo quadrant %u missing\n", i);
+        ok(Count[i] > 0, "OS logo quadrant %u missing\n", i);
     ok(Painted[VIEW_HEIGHT / 2][VIEW_WIDTH / 2] == 0,
        "The middle of the mark is drawn: 0x%08lx\n", Painted[VIEW_HEIGHT / 2][VIEW_WIDTH / 2]);
 }

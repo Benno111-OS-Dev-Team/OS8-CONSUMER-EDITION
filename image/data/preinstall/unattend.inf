@@ -10,8 +10,8 @@ DestinationDiskNumber = 0
 DestinationPartitionNumber = 1
 InstallationDirectory=Windows
 
-FullName="OS 8 User"
-ComputerName="OS 8"
+FullName="OS User"
+ComputerName="OS"
 
 ; TimeZone is set GMT as default
 TimeZoneIndex=85

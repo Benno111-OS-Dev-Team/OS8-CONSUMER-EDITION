@@ -593,6 +593,6 @@ ServiceBinary = %12%\inteli2c.sys
 LoadOrderGroup = Extended Base
 
 [Strings]
-LiberNT = "OS 8 Project"
+LiberNT = "OS Project"
 IntelI2c.DeviceDesc = "Intel Serial I/O I2C Host Controller"
-IntelI2c.ServiceDesc = "OS 8 Intel Serial I/O I2C Driver"
+IntelI2c.ServiceDesc = "OS Intel Serial I/O I2C Driver"

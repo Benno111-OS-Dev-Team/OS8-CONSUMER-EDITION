@@ -16,8 +16,8 @@ BEGIN
     IDS_PUMPKIN "Kabak"
     IDS_RAIN "Yağmurlu Gün"
     IDS_RWB "Red, White, and Blue"
-    IDS_CLASSIC "OS 8 Klasik"
-    IDS_STANDARD "OS 8 Standart"
+    IDS_CLASSIC "OS Klasik"
+    IDS_STANDARD "OS Standart"
     IDS_ROSE "Gül"
     IDS_SAND "Kum" //Desert
     IDS_SLATE "Kayağan Taş"

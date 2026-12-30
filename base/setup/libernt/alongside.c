@@ -309,7 +309,7 @@ PlanPreparedInstall(
     pSetupData->bPrepared = TRUE;
     InstallPartition = Prepared;
     TypeState.Planned = TRUE;
-    DPRINT1("OS 8 is installed in the partition prepared from Windows on %S\n", Prepared->Volume->Info.DeviceName);
+    DPRINT1("OS is installed in the partition prepared from Windows on %S\n", Prepared->Volume->Info.DeviceName);
     return TRUE;
 }
 

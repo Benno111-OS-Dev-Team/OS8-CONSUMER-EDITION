@@ -23,7 +23,8 @@ UpgradeProductFromName(const wchar_t* Product)
     if (wcscmp(Product, L"LiberNT Operating System") == 0 ||
         wcscmp(Product, L"LiberNT") == 0)
         return UpgradeProductLiberNT;
-    if (wcscmp(Product, L"OS 8 Operating System") == 0 ||
+    if (wcscmp(Product, L"OS Operating System") == 0 || wcscmp(Product, L"OS") == 0 ||
+        wcscmp(Product, L"OS 8 Operating System") == 0 ||
         wcscmp(Product, L"OS 8") == 0)
         return UpgradeProductOS8;
     return UpgradeProductUnknown;

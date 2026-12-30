@@ -890,15 +890,15 @@ ReadInstalledRelease(std::wstring &version, ULONG &build)
     CloseHandle(file);
     text[read] = '\0';
 
-    if (strncmp(text, "; LiberNT ", 10) == 0)
+    if (strncmp(text, "; OS ", 5) == 0 || strncmp(text, "; LiberNT ", 10) == 0)
     {
-        line = text + 10;
+        line = text + (strncmp(text, "; LiberNT ", 10) == 0 ? 10 : 5);
         end = strpbrk(line, "\r\n");
         version.assign(line, end ? end : line + strlen(line));
     }
     number = strstr(text, "\n; Build ");
     if (number)
-        build = strtoul(number + 10, NULL, 10);
+        build = strtoul(number + 9, NULL, 10);
 }
 
 static std::wstring

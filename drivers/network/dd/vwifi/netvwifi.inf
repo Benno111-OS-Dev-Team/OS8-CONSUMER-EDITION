@@ -73,7 +73,7 @@ HKR, , TypesSupported,   0x00010001, 7
 vwifi.sys = 1
 
 [Strings]
-LiberNT          = "OS 8 Team"
-vwifi.DeviceDesc = "OS 8 Virtual Native 802.11 Adapter"
-vwifi.ServiceDesc = "OS 8 Virtual WiFi Driver"
-DiskName         = "OS 8 Virtual WiFi Driver Installation Disk"
+LiberNT          = "OS Team"
+vwifi.DeviceDesc = "OS Virtual Native 802.11 Adapter"
+vwifi.ServiceDesc = "OS Virtual WiFi Driver"
+DiskName         = "OS Virtual WiFi Driver Installation Disk"

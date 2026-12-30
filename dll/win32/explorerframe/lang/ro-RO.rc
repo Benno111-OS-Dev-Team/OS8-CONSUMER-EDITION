@@ -334,8 +334,8 @@ END
 
 STRINGTABLE
 BEGIN
-    IDS_PARSE_ADDR_ERR_TITLE "Navigatorul OS 8"
-    IDS_PARSE_ADDR_ERR_TEXT "Navigatorul OS 8 nu poate găsi '%1'. Verificați ortografia și încercați din nou."
+    IDS_PARSE_ADDR_ERR_TITLE "Navigatorul OS"
+    IDS_PARSE_ADDR_ERR_TEXT "Navigatorul OS nu poate găsi '%1'. Verificați ortografia și încercați din nou."
 END
 
 STRINGTABLE

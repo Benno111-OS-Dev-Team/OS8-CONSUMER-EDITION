@@ -35,8 +35,8 @@ ServiceBinary=%12%\rdpvdd.sys
 LoadOrderGroup=Video
 
 [Strings]
-LiberNT="OS 8"
+LiberNT="OS"
 StdMfg="(Standard display types)"
-RdpVdd.DeviceDesc="OS 8 Remote Display Adapter"
-RdpVdd.ServiceDesc="OS 8 Remote Display Driver"
+RdpVdd.DeviceDesc="OS Remote Display Adapter"
+RdpVdd.ServiceDesc="OS Remote Display Driver"
 REG_SZ=0x00000000

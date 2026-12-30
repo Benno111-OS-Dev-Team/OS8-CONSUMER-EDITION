@@ -54,6 +54,6 @@ ServiceBinary = %12%\intelgpio.sys
 LoadOrderGroup = Extended Base
 
 [Strings]
-LiberNT = "OS 8 Project"
+LiberNT = "OS Project"
 IntelGpio.DeviceDesc = "Intel Serial I/O GPIO Host Controller"
-IntelGpio.ServiceDesc = "OS 8 Intel GPIO Controller Driver"
+IntelGpio.ServiceDesc = "OS Intel GPIO Controller Driver"

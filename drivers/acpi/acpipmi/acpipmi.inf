@@ -38,6 +38,6 @@ ServiceBinary = %12%\acpipmi.sys
 LoadOrderGroup = Extended Base
 
 [Strings]
-LiberNT = "OS 8 Project"
+LiberNT = "OS Project"
 AcpiPmi.DeviceDesc = "ACPI Power Meter"
-AcpiPmi.ServiceDesc = "OS 8 ACPI Power Meter Driver"
+AcpiPmi.ServiceDesc = "OS ACPI Power Meter Driver"

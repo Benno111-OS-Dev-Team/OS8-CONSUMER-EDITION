@@ -7,7 +7,7 @@
     processorArchitecture="*"
     version="1.0.0.0"
     type="win32"/>
-<description>LiberNT Volume Mixer</description>
+<description>OS Volume Mixer</description>
 <dependency>
     <dependentAssembly>
         <assemblyIdentity

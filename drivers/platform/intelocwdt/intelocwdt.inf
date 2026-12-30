@@ -35,6 +35,6 @@ ServiceBinary = %12%\intelocwdt.sys
 LoadOrderGroup = Extended Base
 
 [Strings]
-LiberNT = "OS 8 Project"
+LiberNT = "OS Project"
 IntelWdt.DeviceDesc = "Intel Watchdog Timer"
-IntelWdt.ServiceDesc = "OS 8 Intel Watchdog Timer Driver"
+IntelWdt.ServiceDesc = "OS Intel Watchdog Timer Driver"

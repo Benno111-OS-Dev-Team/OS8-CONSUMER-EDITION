@@ -27,12 +27,13 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLi
     if (!Winver_GetOSInfo(&OSInfo))
     {
         /* OS info is not available, display the default contents */
-        StringCchCopyW(OSInfo.szName, _countof(OSInfo.szName), L"OS 8");
+        StringCchCopyW(OSInfo.szName, _countof(OSInfo.szName), L"OS");
         OSInfo.szCompatInfo[0] = UNICODE_NULL;
     }
 
-    if (lstrcmpiW(OSInfo.szName, L"ReactOS") == 0)
-        StringCchCopyW(OSInfo.szName, _countof(OSInfo.szName), L"OS 8");
+    if (lstrcmpiW(OSInfo.szName, L"ReactOS") == 0 ||
+        lstrcmpiW(OSInfo.szName, L"LiberNT") == 0 || lstrcmpiW(OSInfo.szName, L"OS 8") == 0)
+        StringCchCopyW(OSInfo.szName, _countof(OSInfo.szName), L"OS");
 
     return ShellAboutW(NULL, OSInfo.szName, OSInfo.szCompatInfo, NULL);
 }

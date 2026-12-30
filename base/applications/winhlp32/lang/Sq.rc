@@ -74,7 +74,7 @@ END
 
 STRINGTABLE
 {
-STID_WINE_HELP, 	"OS 8 ndihme"
+STID_WINE_HELP, 	"OS ndihme"
 STID_WHERROR, 		"ERROR"
 STID_WARNING,  		"KuJDES"
 STID_INFO,  		"Informacion"

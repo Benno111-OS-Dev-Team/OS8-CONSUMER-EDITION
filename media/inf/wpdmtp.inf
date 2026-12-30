@@ -46,7 +46,7 @@ ServiceBinary  = %12%\wpdmtp.sys
 
 [Strings]
 ; Non-localizable
-LiberNT = "OS 8 Project"
+LiberNT = "OS Project"
 
 ; Localizable
 GenericMfg            = "(Standard MTP Device)"

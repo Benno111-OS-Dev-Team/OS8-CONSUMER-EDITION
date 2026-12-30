@@ -21,7 +21,7 @@ HKR, , Installer32, 0, "wpd_ci.dll,WpdClassInstaller"
 
 [Strings]
 ; Non-localizable
-LiberNT = "OS 8 Project"
+LiberNT = "OS Project"
 
 ; Localizable
 WpdClassName = "Portable Devices"

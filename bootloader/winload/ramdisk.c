@@ -829,7 +829,7 @@ RdBuildWimVolume(
     if (!NT_SUCCESS(NtfsBlFormatMemory(RdBase + RD_VOLUME_START,
                                        VolumeBytes,
                                        (ULONG)(RD_VOLUME_START / RD_SECTOR_SIZE),
-                                       L"OS 8")) ||
+                                       L"OS")) ||
         !RdMountNtfs(RdBase, RD_VOLUME_START, VolumeBytes))
     {
         goto Done;

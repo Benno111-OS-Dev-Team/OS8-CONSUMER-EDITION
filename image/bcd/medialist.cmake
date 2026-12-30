@@ -58,7 +58,7 @@ if(WIM)
             endif()
             # The installed system gets no shortcut to install it again
             string(TOLOWER "${CMAKE_MATCH_1}" _install_path)
-            if(_install_path STREQUAL "users/public/desktop/install libernt.lnk")
+            if(_install_path MATCHES "^users/public/desktop/install (libernt|os 8|os)[.]lnk$")
                 continue()
             endif()
             set(_destination "${INSTALL_STAGE}/${CMAKE_MATCH_1}")
@@ -71,10 +71,10 @@ if(WIM)
                 file(CREATE_LINK "${_source}" "${_destination}" COPY_ON_ERROR)
             endif()
         endforeach()
-        set(_install_image "--add-image=OS 8 Installation=${INSTALL_STAGE}")
+        set(_install_image "--add-image=OS Installation=${INSTALL_STAGE}")
     endif()
     execute_process(
-        COMMAND "${WIMAGE}" capture "${STAGE}" "${WIM}" "OS 8" --compress=xpress --boot --threads=${_threads} ${_install_image}
+        COMMAND "${WIMAGE}" capture "${STAGE}" "${WIM}" "OS" --compress=xpress --boot --threads=${_threads} ${_install_image}
         RESULT_VARIABLE _result
         OUTPUT_VARIABLE _log
         ERROR_VARIABLE _log)

@@ -8,9 +8,7 @@ endif()
 
 set(COPYRIGHT_YEAR "2026")
 
-# KERNEL_VERSION_BUILD_TYPE is "dev" for Git builds
-# or "RC1", "RC2", "" for releases.
-set(KERNEL_VERSION_BUILD_TYPE "dev")
+set(KERNEL_VERSION_BUILD_TYPE "alpha")
 
 if(NOT LIBERNT_BUILD_NUMBER)
     set(LIBERNT_BUILD_NUMBER "$ENV{GITHUB_RUN_NUMBER}")
@@ -22,7 +20,11 @@ endif()
 # Get Git revision through "git describe"
 set(COMMIT_HASH "unknown-hash")
 set(REVISION "unknown-revision")
-set(RELEASE_NUMBER 0)
+set(OS_VERSION_MAJOR 8)
+set(OS_VERSION_MINOR 0)
+set(OS_PRODUCT_NAME "OS")
+set(OS_BUILD_HEADING "${OS_PRODUCT_NAME} ${OS_VERSION_MAJOR} ${KERNEL_VERSION_BUILD_TYPE}")
+set(OS_BUILD_QUALIFIER "Evaluation only")
 
 if((EXISTS "${REACTOS_SOURCE_DIR}/.git") AND (NOT NO_REACTOS_BUILDNO))
     find_package(Git)
@@ -49,33 +51,10 @@ if((EXISTS "${REACTOS_SOURCE_DIR}/.git") AND (NOT NO_REACTOS_BUILDNO))
             set(REVISION "${GIT_DESCRIBE_REVISION}")
         endif()
 
-        execute_process(
-            COMMAND "${GIT_EXECUTABLE}" tag --list "release-*" --sort=-v:refname
-            WORKING_DIRECTORY ${REACTOS_SOURCE_DIR}
-            OUTPUT_VARIABLE GIT_RELEASE_TAGS
-            ERROR_QUIET
-        )
-        # A shallow clone, such as the one CI builds, has no tags of its own
-        if(NOT GIT_RELEASE_TAGS MATCHES "release-[0-9]+\n")
-            execute_process(
-                COMMAND "${CMAKE_COMMAND}" -E env GIT_TERMINAL_PROMPT=0
-                        "${GIT_EXECUTABLE}" ls-remote --tags --refs --sort=-v:refname origin "refs/tags/release-*"
-                WORKING_DIRECTORY ${REACTOS_SOURCE_DIR}
-                OUTPUT_VARIABLE GIT_RELEASE_TAGS
-                ERROR_QUIET
-                TIMEOUT 30
-            )
-        endif()
-        if(GIT_RELEASE_TAGS MATCHES "release-([0-9]+)\n")
-            set(RELEASE_NUMBER "${CMAKE_MATCH_1}")
-        endif()
     endif()
 endif()
 
-set(KERNEL_VERSION "${RELEASE_NUMBER}-${WINARCH}")
-if(NOT KERNEL_VERSION_BUILD_TYPE STREQUAL "")
-    set(KERNEL_VERSION "${KERNEL_VERSION}-${KERNEL_VERSION_BUILD_TYPE}")
-endif()
+set(KERNEL_VERSION "${OS_VERSION_MAJOR}.${OS_VERSION_MINOR}")
 
 configure_file(sdk/include/libernt/version.h.cmake ${REACTOS_BINARY_DIR}/sdk/include/libernt/version.h)
 configure_file(sdk/include/libernt/buildno.h.cmake ${REACTOS_BINARY_DIR}/sdk/include/libernt/buildno.h)

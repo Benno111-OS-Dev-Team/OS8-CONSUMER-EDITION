@@ -38,6 +38,6 @@ ServiceBinary = %12%\it8613sensor.sys
 LoadOrderGroup = Extended Base
 
 [Strings]
-LiberNT = "OS 8 Project"
+LiberNT = "OS Project"
 It8613Sensor.DeviceDesc = "ITE IT8613E Hardware Monitor"
-It8613Sensor.ServiceDesc = "OS 8 ITE IT8613E Sensor Provider"
+It8613Sensor.ServiceDesc = "OS ITE IT8613E Sensor Provider"
