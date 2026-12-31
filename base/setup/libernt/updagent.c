@@ -33,7 +33,9 @@
 #define PM_STAGE_DONE           (WM_APP + 6)
 #define REMIND_DELAY            (24 * 60 * 60)
 #define FILETIME_SECOND         10000000ULL
-#define DEFAULT_SERVER          L""
+/* The built-in channel is a public, architecture-specific release manifest.
+ * The legacy registry Server value remains an optional dynamic API override. */
+#define DEFAULT_SERVER          L"https://github.com/Benno111-OS-Dev-Team/OS8-CONSUMER-EDITION/releases/download/nightly"
 #define BITS_POLL               500
 #define BITS_NO_PROGRESS        (120 * 1000)
 #define STAGE_SPACE_MARGIN      (64ULL * 1024 * 1024)
@@ -414,7 +416,7 @@ WaitForJob(
     _In_opt_ PVOID Context)
 {
     BG_JOB_PROGRESS JobProgress;
-    BG_JOB_STATE State, LastState = BG_JOB_STATE_QUEUED;
+    BG_JOB_STATE State;
     UINT64 LastBytes = 0;
     DWORD LastChange = GetTickCount();
     HRESULT hr;
@@ -435,35 +437,18 @@ WaitForJob(
             if (Progress &&
                 !Progress(Context, JobProgress.BytesTransferred,
                           JobProgress.BytesTotal == BG_SIZE_UNKNOWN ? 0 : JobProgress.BytesTotal))
-            {
-                IBackgroundCopyJob_Cancel(Job);
                 return HRESULT_FROM_WIN32(ERROR_CANCELLED);
-            }
-        }
-
-        if (State != LastState)
-        {
-            LastState = State;
-            LastChange = GetTickCount();
         }
 
         if (State == BG_JOB_STATE_TRANSFERRED)
             return IBackgroundCopyJob_Complete(Job);
 
         if (State == BG_JOB_STATE_ERROR)
-        {
-            hr = GetJobError(Job);
-            IBackgroundCopyJob_Cancel(Job);
-            return hr;
-        }
+            return GetJobError(Job);
 
         if (State == BG_JOB_STATE_CANCELLED ||
-            (State != BG_JOB_STATE_TRANSIENT_ERROR && GetTickCount() - LastChange > BITS_NO_PROGRESS))
-        {
-            if (State != BG_JOB_STATE_CANCELLED)
-                IBackgroundCopyJob_Cancel(Job);
+            GetTickCount() - LastChange > BITS_NO_PROGRESS)
             return HRESULT_FROM_WIN32(ERROR_TIMEOUT);
-        }
 
         Sleep(BITS_POLL);
     }
@@ -499,7 +484,7 @@ DownloadFile(
         hr = IBackgroundCopyJob_Resume(Job);
     if (SUCCEEDED(hr))
         hr = WaitForJob(Job, Progress, Context);
-    else if (Job)
+    if (FAILED(hr) && Job)
         IBackgroundCopyJob_Cancel(Job);
 
     if (Job)
@@ -718,7 +703,11 @@ CheckForUpdate(
 {
     WCHAR Server[512], Url[768], TempPath[MAX_PATH], Response[MAX_PATH];
     WCHAR EntryId[UPDATE_ID_CHARS], PreviousDefault[UPDATE_ID_CHARS];
-    DWORD Size = sizeof(Server);
+    DWORD Size = sizeof(Server), TempLength;
+    PCWSTR Architecture = GetArchitectureName();
+    PCSTR Available;
+    BOOL BuiltInServer;
+    HRESULT UrlResult;
     ULONGLONG Now;
     ULONG StagedTag;
     PSTR Json;
@@ -732,26 +721,55 @@ CheckForUpdate(
     if (!LocalBuild)
         return ERROR_INVALID_DATA;
 
-    if (RegGetValueW(HKEY_LOCAL_MACHINE, UPDATE_KEY, L"Server", RRF_RT_REG_SZ, NULL, Server, &Size) != ERROR_SUCCESS)
-        StringCchCopyW(Server, ARRAYSIZE(Server), DEFAULT_SERVER);
-    if (!Server[0])
-        return ERROR_NOT_READY;
-    if (FAILED(StringCchPrintfW(Url, ARRAYSIZE(Url), L"%s?arch=%s&build=%lu&package=iso", Server,
-                                GetArchitectureName(), LocalBuild)) ||
-        !GetTempPathW(ARRAYSIZE(TempPath), TempPath) ||
-        FAILED(StringCchPrintfW(Response, ARRAYSIZE(Response), L"%slntupdate.json", TempPath)))
+    BuiltInServer = RegGetValueW(HKEY_LOCAL_MACHINE, UPDATE_KEY, L"Server", RRF_RT_REG_SZ,
+                                 NULL, Server, &Size) != ERROR_SUCCESS || !Server[0];
+    if (BuiltInServer)
     {
-        return ERROR_BUFFER_OVERFLOW;
+        /* Only these architectures currently produce an upgradeable ISO. */
+        if (wcscmp(Architecture, L"i386") && wcscmp(Architecture, L"amd64"))
+            return ERROR_NOT_SUPPORTED;
+        UrlResult = StringCchPrintfW(Url, ARRAYSIZE(Url), L"%s/os-update-%s.json",
+                                     DEFAULT_SERVER, Architecture);
     }
+    else
+    {
+        /* Keep the original API protocol for explicitly configured servers. */
+        UrlResult = StringCchPrintfW(Url, ARRAYSIZE(Url), L"%s%sarch=%s&build=%lu&package=iso",
+                                     Server, wcschr(Server, L'?') ? L"&" : L"?",
+                                     Architecture, LocalBuild);
+    }
+    if (FAILED(UrlResult))
+        return ERROR_BUFFER_OVERFLOW;
+
+    /* Background and manual checks must not overwrite each other's response. */
+    TempLength = GetTempPathW(ARRAYSIZE(TempPath), TempPath);
+    if (!TempLength)
+        return GetLastError();
+    if (TempLength >= ARRAYSIZE(TempPath))
+        return ERROR_BUFFER_OVERFLOW;
+    if (!GetTempFileNameW(TempPath, L"osu", 0, Response))
+        return GetLastError();
 
     hr = DownloadFile(Url, Response, NULL, NULL);
     if (FAILED(hr))
+    {
+        DeleteFileW(Response);
+        if (BuiltInServer && hr == (HRESULT)BG_E_HTTP_ERROR_404)
+            return ERROR_FILE_NOT_FOUND; /* No manifest published yet. */
         return (DWORD)hr;
+    }
 
     Json = ReadSmallFile(Response);
     DeleteFileW(Response);
     if (!Json)
         return ERROR_INVALID_DATA;
+
+    Available = JsonValue(Json, "available");
+    if (!Available || (strncmp(Available, "true", 4) && strncmp(Available, "false", 5)))
+    {
+        HeapFree(ProcessHeap, 0, Json);
+        return ERROR_INVALID_DATA;
+    }
 
     Info->TagId = (ULONG)JsonNumber(Json, "tag_id");
     Info->Build = (ULONG)JsonNumber(Json, "build");
@@ -759,11 +777,34 @@ CheckForUpdate(
     CopyJsonString(Json, "tag_name", Info->TagName, ARRAYSIZE(Info->TagName));
     CopyJsonString(Json, "url", Info->Url, ARRAYSIZE(Info->Url));
     CopyJsonString(Json, "sha256", Info->Sha256, ARRAYSIZE(Info->Sha256));
+    if (BuiltInServer)
+    {
+        WCHAR ManifestArch[16];
+        CopyJsonString(Json, "arch", ManifestArch, ARRAYSIZE(ManifestArch));
+        if (wcscmp(ManifestArch, Architecture) || !Info->Build || !Info->TagId)
+        {
+            HeapFree(ProcessHeap, 0, Json);
+            return ERROR_INVALID_DATA;
+        }
+    }
+
+    if (JsonBoolean(Json, "available"))
+    {
+        if (!Info->TagId || !Info->Build || !Info->Url[0] || !Info->Size || !IsSha256(Info->Sha256) ||
+            (BuiltInServer && _wcsnicmp(Info->Url, DEFAULT_SERVER L"/", ARRAYSIZE(DEFAULT_SERVER))))
+        {
+            DPRINT1("Update manifest has invalid package metadata for tag %lu\n", Info->TagId);
+            HeapFree(ProcessHeap, 0, Json);
+            return ERROR_INVALID_DATA;
+        }
+        Info->Available = Info->Build > LocalBuild;
+    }
+    else if (BuiltInServer && Info->Build > LocalBuild)
+    {
+        HeapFree(ProcessHeap, 0, Json);
+        return ERROR_NOT_SUPPORTED; /* New build, but no single-file ISO package. */
+    }
     Info->Notes = JsonString(Json, "notes", UPDATE_NOTES_MAX);
-    Info->Available = JsonBoolean(Json, "available") && Info->TagId != 0 && Info->Url[0] &&
-                      Info->Size != 0 && IsSha256(Info->Sha256) && Info->Build > LocalBuild;
-    if (JsonBoolean(Json, "available") && !Info->Available && (!IsSha256(Info->Sha256) || Info->Size == 0))
-        DPRINT1("The update server offered tag %lu without a size or SHA-256; it is not offered\n", Info->TagId);
     HeapFree(ProcessHeap, 0, Json);
 
     Info->Staged = Info->Available && IsStageIntact() && ReadStagedRequest(&StagedTag, EntryId, PreviousDefault) &&
@@ -1093,7 +1134,7 @@ CheckPageProc(
     switch (uMsg)
     {
         case SPN_QUERYSKIP:
-            SetWindowLongPtrW(hwndDlg, DWLP_MSGRESULT, Update.TagId != 0);
+            SetWindowLongPtrW(hwndDlg, DWLP_MSGRESULT, Update.Available);
             return TRUE;
 
         case SPN_SETACTIVE:
@@ -1123,6 +1164,12 @@ CheckPageProc(
                     LoadPrintfW(Text, ARRAYSIZE(Text), IDS_UPDATE_UNKNOWNBUILD);
                 else if (wParam == ERROR_SUCCESS)
                     LoadPrintfW(Text, ARRAYSIZE(Text), IDS_UPDATE_UPTODATE, LocalBuild);
+                else if (wParam == ERROR_FILE_NOT_FOUND)
+                    StringCchCopyW(Text, ARRAYSIZE(Text), L"No update catalog has been published yet. Try again after the next nightly build.");
+                else if (wParam == ERROR_NOT_SUPPORTED)
+                    StringCchCopyW(Text, ARRAYSIZE(Text), L"No compatible online update package is currently available for this computer. Use installation media or try again later.");
+                else if (wParam == ERROR_INVALID_DATA)
+                    StringCchCopyW(Text, ARRAYSIZE(Text), L"OS Update received an invalid update catalog. Try again after the next build.");
                 else
                     LoadPrintfW(Text, ARRAYSIZE(Text), IDS_UPDATE_CHECKFAILED, (DWORD)wParam);
                 SetDlgItemTextW(hwndDlg, IDC_UPDATE_CHECKTEXT, Text);

@@ -484,6 +484,46 @@ jobs:
         fi
         gh release upload nightly --repo "$GITHUB_REPOSITORY" --clobber "$RELEASE"/*
 
+        # OS Update needs a stable URL and the exact installed inventory build
+        # (LIBERNT_BUILD_NUMBER defaults to GITHUB_RUN_NUMBER). Publish only
+        # upgradeable, unsplit ISO ZIPs; disk images and .part files are not
+        # accepted by the current online updater.
+        MANIFESTS="$RUNNER_TEMP/os-update-manifests"
+        mkdir -p "$MANIFESTS"
+        for arch in i386 amd64; do
+          case "$arch" in
+            i386) compiler=gcc ;;
+            amd64) compiler=clang ;;
+          esac
+          archive=""
+          # Prefer release images, falling back to the i386 debug ISO.
+          for candidate in "$RELEASE"/build-"$GITHUB_RUN_NUMBER"-OS8-"$compiler"-"$arch"-release-*.iso.zip \
+                           "$RELEASE"/build-"$GITHUB_RUN_NUMBER"-OS8-"$compiler"-"$arch"-*.iso.zip; do
+            if [[ -f "$candidate" ]]; then
+              archive="$candidate"
+              break
+            fi
+          done
+          manifest="$MANIFESTS/os-update-$arch.json"
+          if [[ -n "$archive" ]]; then
+            asset=${archive##*/}
+            checksum=$(awk -v name="$asset" '$2 == name { print $1 }' "$RELEASE/build-$GITHUB_RUN_NUMBER-SHA256SUMS.txt")
+            [[ "$checksum" =~ ^[0-9a-f]{64}$ ]]
+            size=$(stat -c %s "$archive")
+            jq -n --arg arch "$arch" --argjson build "$GITHUB_RUN_NUMBER" \
+              --arg name "OS Nightly (build $GITHUB_RUN_NUMBER)" \
+              --arg url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/nightly/$asset" \
+              --arg sha256 "$checksum" --argjson size "$size" --rawfile notes "$NOTES" \
+              '{available:true,arch:$arch,tag_id:$build,build:$build,tag_name:$name,url:$url,sha256:$sha256,size:$size,notes:$notes}' > "$manifest"
+          else
+            jq -n --arg arch "$arch" --argjson build "$GITHUB_RUN_NUMBER" \
+              '{available:false,arch:$arch,tag_id:$build,build:$build,reason:"no_compatible_package"}' > "$manifest"
+          fi
+        done
+        # Assets are uploaded before these catalogs can advertise them; keep
+        # the previous assets until both new manifests have been published.
+        gh release upload nightly --repo "$GITHUB_REPOSITORY" --clobber "$MANIFESTS"/*
+
         # GitHub's release target only creates a missing tag. Move this dedicated
         # rolling prerelease tag explicitly; dated and stable tags are untouched.
         if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/nightly" >/dev/null 2>&1; then
