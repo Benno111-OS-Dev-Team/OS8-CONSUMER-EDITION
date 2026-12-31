@@ -104,7 +104,7 @@ BEGIN
     LTEXT "時區(&T):", IDC_STATIC, 0, 96, 95, 9
     COMBOBOX IDC_TIMEZONELIST, 100, 94, 190, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     AUTOCHECKBOX "自動跟夏令時間調校(&D)", IDC_AUTODAYLIGHT, 100, 111, 190, 10, WS_TABSTOP
-    LTEXT "呢個帳戶屬於 Administrators 群組。如果密碼留空唔填，OS 開機嗰陣就會自動登入呢個帳戶。", IDC_STATIC, 0, 130, 290, 26
+    LTEXT "呢個帳戶屬於 Administrators 群組。如果密碼留空唔填，OS 開機嗰陣就會自動登入呢個帳戶。", IDC_FIRSTBOOT_ACCOUNT_NOTE, 0, 130, 290, 26
 END
 
 IDD_READYPAGE DIALOGEX 0, 0, 290, 160

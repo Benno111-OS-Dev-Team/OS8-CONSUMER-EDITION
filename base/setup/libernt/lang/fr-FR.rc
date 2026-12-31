@@ -96,7 +96,7 @@ BEGIN
     LTEXT "&Fuseau horaire :", IDC_STATIC, 0, 96, 95, 9
     COMBOBOX IDC_TIMEZONELIST, 100, 94, 190, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     AUTOCHECKBOX "Passer automatiquement à l'&heure d'été", IDC_AUTODAYLIGHT, 100, 111, 190, 10, WS_TABSTOP
-    LTEXT "Ce compte est membre du groupe Administrateurs. Si vous laissez le mot de passe vide, OS ouvre automatiquement une session sur ce compte.", IDC_STATIC, 0, 130, 290, 26
+    LTEXT "Ce compte est membre du groupe Administrateurs. Si vous laissez le mot de passe vide, OS ouvre automatiquement une session sur ce compte.", IDC_FIRSTBOOT_ACCOUNT_NOTE, 0, 130, 290, 26
 END
 
 IDD_READYPAGE DIALOGEX 0, 0, 290, 160

@@ -832,8 +832,8 @@ BootUiShowStartupLogo(ULONG Progress, PCSTR Text)
     }
 
     Filled = InbvStartupFilledWidth(Bar.Width, Progress);
-    BootUiRect(Bar.X, Bar.Y, Bar.Width, Bar.Height, 0, 0x323A46, 255);
-    BootUiRect(Bar.X, Bar.Y, Filled, Bar.Height, 0, 0x68BEFF, 255);
+    BootUiRect(Bar.X, Bar.Y, Bar.Width, Bar.Height, Bar.Height / 2, 0x404040, 255);
+    BootUiRect(Bar.X, Bar.Y, Filled, Bar.Height, Bar.Height / 2, 0xB0B0B0, 255);
     Size = max(14, BootUiFontSize - 3);
     TextTop = Bar.Y + Bar.Height + max(BootUiHeight / 40, 4);
     if (Text && TextTop + Size * 2 < BootUiHeight)

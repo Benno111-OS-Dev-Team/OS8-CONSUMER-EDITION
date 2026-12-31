@@ -83,3 +83,5 @@
 @ stdcall VolumeClassInstaller(long ptr ptr)
 @ varargs pSetupDebugPrint(wstr long wstr wstr)
 @ stub pSetuplogSfcError
+
+@ stdcall CompleteOsFirstBootConfiguration()

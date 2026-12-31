@@ -8,6 +8,7 @@
 #include <ntoskrnl.h>
 #include "inbvgop.h"
 #include "logo.h"
+#include <drivers/bootvid/startup_layout.h>
 #define NDEBUG
 #include <debug.h>
 
@@ -66,6 +67,62 @@ InbvDrawResourceCentered(
     return TRUE;
 }
 
+/* The legacy boot asset is a small, uncompressed 4-bit DIB. Resample its
+ * indexed pixels without modifying the original resource used at shutdown. */
+CODE_SEG("INIT")
+static BOOLEAN
+InbvDrawLegacyStartupLogo(ULONG Width, ULONG Height, PULONG LogoBottom)
+{
+    PBITMAPINFOHEADER Source = (PBITMAPINFOHEADER)InbvGetResourceAddress(IDB_LOGO_DEFAULT);
+    PBITMAPINFOHEADER Target;
+    INBV_STARTUP_RECT Logo, Bar;
+    ULONG SrcWidth, SrcHeight, SrcStride, DstStride, X, Y, SX, SY, PaletteBytes;
+    PUCHAR SrcBits, DstBits, SrcRow, DstRow;
+    UCHAR Pixel;
+
+    if (!InbvBitmapExtent((PUCHAR)Source, &SrcWidth, &SrcHeight) ||
+        Source->biSize != sizeof(*Source) || Source->biBitCount != 4 ||
+        Source->biCompression != 0 || Source->biWidth > 4096 ||
+        SrcHeight > 4096 || Source->biHeight <= 0 ||
+        (Source->biClrUsed && Source->biClrUsed != 16))
+        return FALSE;
+    if (!InbvStartupLayout(Width, Height, SrcWidth, SrcHeight, &Logo, &Bar))
+        return FALSE;
+
+    SrcStride = ((SrcWidth + 7) / 8) * 4;
+    DstStride = ((Logo.Width + 7) / 8) * 4;
+    PaletteBytes = 16 * sizeof(RGBQUAD);
+    Target = ExAllocatePoolWithTag(NonPagedPool, sizeof(*Target) + PaletteBytes +
+                                   (SIZE_T)DstStride * Logo.Height, 'gLbI');
+    if (!Target)
+        return FALSE;
+    RtlCopyMemory(Target, Source, sizeof(*Target) + PaletteBytes);
+    Target->biWidth = Logo.Width;
+    Target->biHeight = Logo.Height;
+    Target->biSizeImage = DstStride * Logo.Height;
+    SrcBits = (PUCHAR)Source + sizeof(*Source) + PaletteBytes;
+    DstBits = (PUCHAR)Target + sizeof(*Target) + PaletteBytes;
+    RtlZeroMemory(DstBits, Target->biSizeImage);
+
+    for (Y = 0; Y < Logo.Height; ++Y)
+    {
+        SY = Y * SrcHeight / Logo.Height;
+        SrcRow = SrcBits + (SIZE_T)SY * SrcStride;
+        DstRow = DstBits + (SIZE_T)Y * DstStride;
+        for (X = 0; X < Logo.Width; ++X)
+        {
+            SX = X * SrcWidth / Logo.Width;
+            Pixel = (SrcRow[SX / 2] >> ((SX & 1) ? 0 : 4)) & 0xF;
+            DstRow[X / 2] |= Pixel << ((X & 1) ? 0 : 4);
+        }
+    }
+
+    InbvBitBlt((PUCHAR)Target, Logo.X, Logo.Y);
+    ExFreePoolWithTag(Target, 'gLbI');
+    *LogoBottom = Logo.Y + Logo.Height;
+    return TRUE;
+}
+
 /* Draws a bitmap resource with its top left corner where the caller says */
 static
 BOOLEAN
@@ -118,7 +175,7 @@ NTAPI
 DisplayBootBitmap(VOID)
 {
     VID_DISPLAY_INFO DisplayInfo;
-    ULONG LogoWidth, LogoHeight;
+    ULONG LogoWidth, LogoHeight, LogoBottom;
 
     if (InbvGopHandleBootBitmap()) return;
 
@@ -126,20 +183,17 @@ DisplayBootBitmap(VOID)
 
     InbvEnableDisplayString(FALSE);
 
-    if (!InbvDrawResourceCentered(IDB_LOGO_DEFAULT,
-                                  DisplayInfo.Width / 2,
-                                  DisplayInfo.Height / 2))
+    if (InbvDrawLegacyStartupLogo(DisplayInfo.Width, DisplayInfo.Height, &LogoBottom))
     {
-        InbvDrawResourceCentered(IDB_BOOT_SCREEN,
-                                 DisplayInfo.Width / 2,
-                                 DisplayInfo.Height / 2);
+        InbvStartLegacyProgress(DisplayInfo.Width, DisplayInfo.Height, LogoBottom);
     }
-
-    if (InbvBitmapExtent(InbvGetResourceAddress(IDB_LOGO_DEFAULT), &LogoWidth, &LogoHeight) &&
-        LogoHeight <= DisplayInfo.Height)
+    else
     {
-        InbvStartLegacyProgress(DisplayInfo.Width, DisplayInfo.Height,
-                                (DisplayInfo.Height + LogoHeight) / 2);
+        if (!InbvDrawResourceCentered(IDB_LOGO_DEFAULT, DisplayInfo.Width / 2, DisplayInfo.Height / 3))
+            InbvDrawResourceCentered(IDB_BOOT_SCREEN, DisplayInfo.Width / 2, DisplayInfo.Height / 3);
+        if (InbvBitmapExtent(InbvGetResourceAddress(IDB_LOGO_DEFAULT), &LogoWidth, &LogoHeight) &&
+            LogoHeight <= DisplayInfo.Height)
+            InbvStartLegacyProgress(DisplayInfo.Width, DisplayInfo.Height, DisplayInfo.Height / 3 + LogoHeight / 2);
     }
 
     InbvSetTextColor(BV_COLOR_WHITE);

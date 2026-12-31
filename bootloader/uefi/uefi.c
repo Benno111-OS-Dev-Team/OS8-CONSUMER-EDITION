@@ -64,6 +64,18 @@ FwPrint(
     for (i = 0; Text[i] != UNICODE_NULL; i++)
         Narrow[i] = Text[i] <= 0x7F ? (CHAR)Text[i] : '?';
     Narrow[i] = ANSI_NULL;
+    if (FwBootProgressEnabled && FwBootSplashEnabled && !FwVerboseBoot && FwBootStatusActive &&
+        FwBootSplashWrite(Narrow))
+    {
+        if (FwDebugEnabled && !FwAdvancedSetupMessages)
+        {
+            UdpLogWrite(Narrow);
+            BootLogWrite(Narrow);
+        }
+        return;
+    }
+    if (FwBootSplashReset())
+        FwBootScreenWrite("\f");
     if (FwBootProgressEnabled && FwBootScreenWrite(Narrow))
     {
         if (FwDebugEnabled && !FwVerboseBoot)

@@ -103,7 +103,7 @@ BEGIN
     LTEXT "표준 시간대(&T):", IDC_STATIC, 0, 96, 95, 9
     COMBOBOX IDC_TIMEZONELIST, 100, 94, 190, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     AUTOCHECKBOX "일광 절약 시간제에 맞춰 자동으로 시계 조정(&D)", IDC_AUTODAYLIGHT, 100, 111, 190, 10, WS_TABSTOP
-    LTEXT "이 계정은 Administrators 그룹의 구성원입니다. 암호를 비워 두면 OS 시작 시 자동으로 로그인합니다.", IDC_STATIC, 0, 130, 290, 26
+    LTEXT "이 계정은 Administrators 그룹의 구성원입니다. 암호를 비워 두면 OS 시작 시 자동으로 로그인합니다.", IDC_FIRSTBOOT_ACCOUNT_NOTE, 0, 130, 290, 26
 END
 
 IDD_READYPAGE DIALOGEX 0, 0, 290, 160

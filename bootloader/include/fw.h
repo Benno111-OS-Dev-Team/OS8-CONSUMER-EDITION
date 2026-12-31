@@ -37,6 +37,10 @@ FwFree(
 extern BOOLEAN FwDebugScreen;
 extern BOOLEAN FwVerboseBoot;
 extern BOOLEAN FwBootProgressEnabled;
+extern BOOLEAN FwBootSplashEnabled;
+extern BOOLEAN FwBootStatusActive;
+extern BOOLEAN FwAdvancedSetupMessages;
+extern ULONG FwBootPercent;
 
 VOID
 FwBootStatus(_In_ PCSTR Text);

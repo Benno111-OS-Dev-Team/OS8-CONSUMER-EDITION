@@ -103,7 +103,7 @@ BEGIN
     LTEXT "タイム ゾーン(&T):", IDC_STATIC, 0, 96, 95, 9
     COMBOBOX IDC_TIMEZONELIST, 100, 94, 190, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     AUTOCHECKBOX "夏時間に合わせて自動的に調整する(&D)", IDC_AUTODAYLIGHT, 100, 111, 190, 10, WS_TABSTOP
-    LTEXT "このアカウントは Administrators グループのメンバーです。パスワードを空にすると、OS はこのアカウントに自動的にサインインします。", IDC_STATIC, 0, 130, 290, 26
+    LTEXT "このアカウントは Administrators グループのメンバーです。パスワードを空にすると、OS はこのアカウントに自動的にサインインします。", IDC_FIRSTBOOT_ACCOUNT_NOTE, 0, 130, 290, 26
 END
 
 IDD_READYPAGE DIALOGEX 0, 0, 290, 160

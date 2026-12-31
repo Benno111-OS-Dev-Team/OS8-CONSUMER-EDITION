@@ -96,7 +96,7 @@ BEGIN
     LTEXT "&Fuso orario:", IDC_STATIC, 0, 96, 95, 9
     COMBOBOX IDC_TIMEZONELIST, 100, 94, 190, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     AUTOCHECKBOX "Regola automaticamente l'ora &legale", IDC_AUTODAYLIGHT, 100, 111, 190, 10, WS_TABSTOP
-    LTEXT "Questo account fa parte del gruppo Administrators. Se lasci vuota la password, OS accede automaticamente a questo account.", IDC_STATIC, 0, 130, 290, 26
+    LTEXT "Questo account fa parte del gruppo Administrators. Se lasci vuota la password, OS accede automaticamente a questo account.", IDC_FIRSTBOOT_ACCOUNT_NOTE, 0, 130, 290, 26
 END
 
 IDD_READYPAGE DIALOGEX 0, 0, 290, 160

@@ -11,6 +11,9 @@
 #include <objbase.h>
 #include <lm.h>
 #include <ntsam.h>
+#include <ntsecapi.h>
+#include <winsvc.h>
+#include <ntstatus.h>
 #include <userenv.h>
 
 #include <libernt/pkgqueue.h>
@@ -44,6 +47,90 @@ SETUPDATA SetupData;
 
 static INT_PTR CALLBACK FinishPageProc(HWND, UINT, WPARAM, LPARAM);
 static INT_PTR CALLBACK StoragePageProc(HWND, UINT, WPARAM, LPARAM);
+static INT_PTR CALLBACK FirstBootConfigurePageProc(HWND, UINT, WPARAM, LPARAM);
+static INT_PTR CALLBACK FirstBootServicesPageProc(HWND, UINT, WPARAM, LPARAM);
+DWORD WINAPI CompleteOsFirstBootConfiguration(VOID);
+
+static const SETUP_PAGE_INFO FirstBootPages[] =
+{
+    { IDD_PROCESSPAGE, FirstBootConfigurePageProc, IDS_FIRSTBOOT_CONFIG, IDS_FIRSTBOOT_CONFIGSUB, SETUP_PAGE_NO_CANCEL },
+    { IDD_LANGUAGEPAGE, LanguagePageProc, IDS_OOBE_REGIONTITLE, IDS_OOBE_REGIONSUBTITLE, SETUP_PAGE_CLOSE },
+    { IDD_FIRSTBOOT_SERVICES, FirstBootServicesPageProc, IDS_FIRSTBOOT_SERVICES, IDS_FIRSTBOOT_SERVICESSUB, SETUP_PAGE_BACK | SETUP_PAGE_CLOSE },
+    { IDD_APPSPAGE, AppsPageProc, IDS_APPSTITLE, IDS_APPSSUBTITLE, SETUP_PAGE_BACK | SETUP_PAGE_CLOSE | SETUP_PAGE_OPTIONAL },
+    { IDD_ACCOUNTPAGE, AccountPageProc, IDS_ACCOUNTTITLE, IDS_ACCOUNTZONESUBTITLE, SETUP_PAGE_BACK | SETUP_PAGE_CLOSE },
+    { IDD_PROCESSPAGE, FinishPageProc, IDS_OOBE_FINISHTITLE, IDS_OOBE_FINISHSUBTITLE, SETUP_PAGE_NO_CANCEL },
+};
+
+static DWORD WINAPI
+FirstBootConfigureThread(LPVOID Parameter)
+{
+    HRESULT Com = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+    DWORD Error = CompleteOsFirstBootConfiguration();
+    if (SUCCEEDED(Com))
+        CoUninitialize();
+    PostMessageW((HWND)Parameter, PM_INSTALL_DONE, Error, 0);
+    return Error;
+}
+
+static INT_PTR CALLBACK
+FirstBootConfigurePageProc(HWND Dialog, UINT Message, WPARAM wParam, LPARAM lParam)
+{
+    HANDLE Thread;
+
+    switch (Message)
+    {
+        case SPN_SETACTIVE:
+            SetupFrameSetButtons(Dialog, FALSE, FALSE);
+            SetDlgItemTextW(Dialog, IDC_ACTIVITY, L"Registering system components and preparing essential services...");
+            SendDlgItemMessageW(Dialog, IDC_PROCESSPROGRESS, PBM_SETPOS, 10, 0);
+            Thread = CreateThread(NULL, 0, FirstBootConfigureThread, Dialog, 0, NULL);
+            if (Thread)
+                CloseHandle(Thread);
+            else
+                PostMessageW(Dialog, PM_INSTALL_DONE, GetLastError(), 0);
+            return TRUE;
+        case PM_INSTALL_DONE:
+            if (wParam == ERROR_SUCCESS)
+            {
+                SendDlgItemMessageW(Dialog, IDC_PROCESSPROGRESS, PBM_SETPOS, 100, 0);
+                SetDlgItemTextW(Dialog, IDC_ACTIVITY, L"System configuration complete.");
+                SetupFrameSetButtons(Dialog, FALSE, TRUE);
+                SetupFramePressNext(Dialog);
+            }
+            else
+            {
+                WCHAR Text[160];
+                StringCchPrintfW(Text, ARRAYSIZE(Text), L"System configuration could not complete (error %lu). Setup will remain pending.", (DWORD)wParam);
+                MessageBoxW(Dialog, Text, L"OS Setup", MB_OK | MB_ICONERROR);
+                EndDialog(GetParent(Dialog), IDCANCEL);
+            }
+            return TRUE;
+    }
+    return FALSE;
+}
+
+static INT_PTR CALLBACK
+FirstBootServicesPageProc(HWND Dialog, UINT Message, WPARAM wParam, LPARAM lParam)
+{
+    switch (Message)
+    {
+        case SPN_SETACTIVE:
+            CheckDlgButton(Dialog, IDC_FIRSTBOOT_UPDATES, SetupData.AutoUpdates ? BST_CHECKED : BST_UNCHECKED);
+            CheckDlgButton(Dialog, IDC_FIRSTBOOT_PRINTING, SetupData.AutoPrinting ? BST_CHECKED : BST_UNCHECKED);
+            CheckDlgButton(Dialog, IDC_FIRSTBOOT_SHARING, SetupData.AutoSharing ? BST_CHECKED : BST_UNCHECKED);
+            CheckDlgButton(Dialog, IDC_FIRSTBOOT_SINGLE, SetupData.SingleUser ? BST_CHECKED : BST_UNCHECKED);
+            return TRUE;
+        case SPN_WIZBACK:
+        case SPN_WIZNEXT:
+            SetupData.AutoUpdates = IsDlgButtonChecked(Dialog, IDC_FIRSTBOOT_UPDATES) == BST_CHECKED;
+            SetupData.AutoPrinting = IsDlgButtonChecked(Dialog, IDC_FIRSTBOOT_PRINTING) == BST_CHECKED;
+            SetupData.AutoSharing = IsDlgButtonChecked(Dialog, IDC_FIRSTBOOT_SHARING) == BST_CHECKED;
+            SetupData.SingleUser = IsDlgButtonChecked(Dialog, IDC_FIRSTBOOT_SINGLE) == BST_CHECKED;
+            return TRUE;
+    }
+    return FALSE;
+}
+
 
 static const SETUP_PAGE_INFO ComponentPages[] =
 {
@@ -1022,6 +1109,60 @@ SetAccountPasswordHint(
         SamFreeMemory(Use);
 }
 
+static DWORD
+WriteFirstBootLogonSettings(PSETUPDATA Data, PCWSTR LocalDomain)
+{
+    HKEY Key;
+    LSA_HANDLE Policy;
+    LSA_OBJECT_ATTRIBUTES Attributes = { sizeof(Attributes) };
+    LSA_UNICODE_STRING Name, Password;
+    NTSTATUS Status;
+    DWORD Error;
+
+    Error = RegOpenKeyExW(HKEY_LOCAL_MACHINE,
+                         L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon",
+                         0, KEY_SET_VALUE, &Key);
+    if (Error)
+        return Error;
+    Error = RegSetValueExW(Key, L"AutoAdminLogon", 0, REG_SZ, (const BYTE*)L"0", sizeof(L"0"));
+    if (!Error)
+        Error = RegSetValueExW(Key, L"DefaultUserName", 0, REG_SZ, (const BYTE*)Data->UserName,
+                              (DWORD)((wcslen(Data->UserName) + 1) * sizeof(WCHAR)));
+    if (!Error)
+        Error = RegSetValueExW(Key, L"DefaultDomainName", 0, REG_SZ, (const BYTE*)LocalDomain,
+                              (DWORD)((wcslen(LocalDomain) + 1) * sizeof(WCHAR)));
+    if (!Error)
+    {
+        Error = RegDeleteValueW(Key, L"DefaultPassword");
+        if (Error == ERROR_FILE_NOT_FOUND)
+            Error = ERROR_SUCCESS;
+    }
+    if (!Error)
+    {
+        Status = LsaOpenPolicy(NULL, &Attributes, POLICY_CREATE_SECRET | POLICY_GET_PRIVATE_INFORMATION, &Policy);
+        if (NT_SUCCESS(Status))
+        {
+            RtlInitUnicodeString(&Name, L"DefaultPassword");
+            RtlInitUnicodeString(&Password, Data->Password);
+            /* Only single-user automatic sign-in stores an LSA private secret. */
+            Status = LsaStorePrivateData(Policy, &Name, Data->SingleUser && Data->Password[0] ? &Password : NULL);
+            if (Status == STATUS_OBJECT_NAME_NOT_FOUND && (!Data->SingleUser || !Data->Password[0]))
+                Status = STATUS_SUCCESS;
+            LsaClose(Policy);
+        }
+        Error = LsaNtStatusToWinError(Status);
+    }
+    if (!Error && Data->SingleUser)
+    {
+        if (!Data->Password[0])
+            Error = RegSetValueExW(Key, L"DefaultPassword", 0, REG_SZ, (const BYTE*)L"", sizeof(L""));
+        if (!Error)
+            Error = RegSetValueExW(Key, L"AutoAdminLogon", 0, REG_SZ, (const BYTE*)L"1", sizeof(L"1"));
+    }
+    RegCloseKey(Key);
+    return Error;
+}
+
 static VOID
 WriteLogonSettings(
     _In_ PSETUPDATA pSetupData)
@@ -1110,15 +1251,30 @@ CreateAccount(
     SetAccountPasswordHint(pSetupData);
 
     if (!LookupAccountNameW(NULL, pSetupData->UserName, UserSid, &cbUserSid, Domain, &cchDomain, &Use))
-        return GetLastError();
+    {
+        Status = GetLastError();
+        goto Failed;
+    }
 
     Status = AddToLocalGroup(WinBuiltinAdministratorsSid, UserSid);
     if (Status != NERR_Success)
-        return Status;
+        goto Failed;
     AddToLocalGroup(WinBuiltinUsersSid, UserSid);
 
-    WriteLogonSettings(pSetupData);
+    if (pSetupData->FirstBootSetup)
+    {
+        Status = WriteFirstBootLogonSettings(pSetupData, Domain);
+        if (Status != NERR_Success)
+            goto Failed;
+    }
+    else
+        WriteLogonSettings(pSetupData);
     return NERR_Success;
+
+Failed:
+    if (pSetupData->FirstBootSetup)
+        NetUserDel(NULL, pSetupData->UserName);
+    return Status;
 }
 
 static DWORD
@@ -1170,6 +1326,95 @@ EndOobeInProgress(VOID)
         DPRINT1("Could not end the OOBE state, error %ld\n", Error);
 }
 
+static BOOL
+IsInteractiveFirstBoot(VOID)
+{
+    DWORD Value = 0, Size = sizeof(Value);
+    return RegGetValueW(HKEY_LOCAL_MACHINE, L"SYSTEM\\Setup", L"OsFirstBootPending",
+                        RRF_RT_REG_DWORD, NULL, &Value, &Size) == ERROR_SUCCESS && Value;
+}
+
+static DWORD
+ApplyFirstBootServices(PSETUPDATA Data)
+{
+    const struct { PCWSTR Name; BOOL Automatic; } Services[] =
+    {
+        { L"Spooler", Data->AutoPrinting },
+        { L"LanmanServer", Data->AutoSharing }
+    };
+    SC_HANDLE Manager, Service;
+    DWORD Error = ERROR_SUCCESS, Index, Updates = Data->AutoUpdates ? 1 : 0;
+    HKEY Key;
+
+    /* The real OS Update agent reads this key, not the wuauserv compatibility stub. */
+    Error = RegCreateKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\LiberNT\\Update", 0, NULL, 0,
+                            KEY_SET_VALUE, NULL, &Key, NULL);
+    if (Error)
+        return Error;
+    Error = RegSetValueExW(Key, L"Enabled", 0, REG_DWORD, (const BYTE*)&Updates, sizeof(Updates));
+    RegCloseKey(Key);
+    if (Error)
+        return Error;
+
+    Manager = OpenSCManagerW(NULL, NULL, SC_MANAGER_CONNECT);
+    if (!Manager)
+        return GetLastError();
+    for (Index = 0; Index < ARRAYSIZE(Services); ++Index)
+    {
+        Service = OpenServiceW(Manager, Services[Index].Name, SERVICE_CHANGE_CONFIG | SERVICE_START);
+        if (!Service)
+        {
+            Error = GetLastError();
+            if (Error == ERROR_SERVICE_DOES_NOT_EXIST)
+            {
+                Error = ERROR_SUCCESS;
+                continue;
+            }
+            break;
+        }
+        if (!ChangeServiceConfigW(Service, SERVICE_NO_CHANGE,
+                                  Services[Index].Automatic ? SERVICE_AUTO_START : SERVICE_DEMAND_START,
+                                  SERVICE_NO_CHANGE, NULL, NULL, NULL, NULL, NULL, NULL, NULL))
+            Error = GetLastError();
+        else if (Services[Index].Automatic && !StartServiceW(Service, 0, NULL))
+        {
+            /* The startup type is saved; a service may need the next normal boot. */
+            DWORD StartError = GetLastError();
+            if (StartError != ERROR_SERVICE_ALREADY_RUNNING)
+                DPRINT1("Service %S could not start yet: %lu\n", Services[Index].Name, StartError);
+        }
+        CloseServiceHandle(Service);
+        if (Error)
+            break;
+    }
+    CloseServiceHandle(Manager);
+    return Error;
+}
+
+static DWORD
+EndInteractiveFirstBoot(VOID)
+{
+    DWORD Zero = 0, Error;
+    HKEY Key;
+
+    Error = RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SYSTEM\\Setup", 0, KEY_SET_VALUE, &Key);
+    if (Error)
+        return Error;
+    Error = RegSetValueExW(Key, L"OOBEInProgress", 0, REG_DWORD, (BYTE*)&Zero, sizeof(Zero));
+    if (!Error) Error = RegSetValueExW(Key, L"SystemSetupInProgress", 0, REG_DWORD, (BYTE*)&Zero, sizeof(Zero));
+    /* SetupType is the final gate checked by Winlogon. Do not clear it early. */
+    if (!Error) Error = RegSetValueExW(Key, L"SetupType", 0, REG_DWORD, (BYTE*)&Zero, sizeof(Zero));
+    if (!Error)
+    {
+        RegDeleteValueW(Key, L"OsFirstBootPending");
+        RegDeleteValueW(Key, L"OsFirstBootConfigPending");
+        RegDeleteValueW(Key, L"CmdLine");
+        RegFlushKey(Key);
+    }
+    RegCloseKey(Key);
+    return Error;
+}
+
 typedef struct _FINISH_CONTEXT
 {
     HWND hwndDlg;
@@ -1204,6 +1449,18 @@ FinishThread(
     if (Error != ERROR_SUCCESS)
         DPRINT1("Could not rename the computer to %S, error %lu\n", pSetupData->ComputerName, Error);
 
+    if (pSetupData->FirstBootSetup)
+    {
+        if (Error != ERROR_SUCCESS)
+            goto Failed;
+        SetWindowTextW(Context->Progress.hwndActivity, L"Applying optional service settings...");
+        Error = ApplyFirstBootServices(pSetupData);
+        if (Error != ERROR_SUCCESS)
+            goto Failed;
+        goto Components;
+    }
+
+CreateUser:
     SetResText(Context->Progress.hwndActivity, IDS_OOBE_APPLY_ACCOUNT);
     if (pSetupData->UserName[0])
         Error = CreateAccount(pSetupData);
@@ -1218,6 +1475,17 @@ FinishThread(
     {
         PostMessageW(Context->hwndDlg, PM_INSTALL_DONE, Error, 0);
         return Error;
+    }
+    if (pSetupData->FirstBootSetup)
+    {
+        Error = EndInteractiveFirstBoot();
+        if (Error != ERROR_SUCCESS)
+        {
+            NetUserDel(NULL, pSetupData->UserName);
+            goto Failed;
+        }
+        PostMessageW(Context->hwndDlg, PM_INSTALL_DONE, ERROR_SUCCESS, 0);
+        return ERROR_SUCCESS;
     }
     if (OobeInProgress)
         EndOobeInProgress();
@@ -1245,8 +1513,17 @@ Components:
             HeapFree(ProcessHeap, 0, BeforeTips.Items);
     }
 
+    if (pSetupData->FirstBootSetup)
+        goto CreateUser;
+
     PostMessageW(Context->hwndDlg, PM_INSTALL_DONE, ERROR_SUCCESS, 0);
     return ERROR_SUCCESS;
+
+Failed:
+    pSetupData->bInstalled = FALSE;
+    SecureZeroMemory(pSetupData->Password, sizeof(pSetupData->Password));
+    PostMessageW(Context->hwndDlg, PM_INSTALL_DONE, Error, 0);
+    return Error;
 }
 
 static VOID
@@ -1697,6 +1974,10 @@ wWinMain(
     UnattendedComponents = (wcsstr(lpszCmdLine, L"/unattended") != NULL);
     ProcessHeap = GetProcessHeap();
     SetupData.hInstance = hInst;
+    SetupData.FirstBootSetup = (wcsstr(lpszCmdLine, L"/firstboot") != NULL) && IsInteractiveFirstBoot();
+    SetupData.AutoUpdates = TRUE;
+    if (wcsstr(lpszCmdLine, L"/firstboot") && !SetupData.FirstBootSetup)
+        return ERROR_INVALID_STATE;
 
     /* An unattended install skips the components page and installs the components marked Unattended silently.
      * The Run entry goes only once they are done, so a restart in the middle tries again at the next logon. */
@@ -1708,13 +1989,13 @@ wWinMain(
         return OOBE_SKIPPED;
     }
 
-    FirstBootRun = EndFirstBootSetup();
-    if (!ComponentsOnly)
+    FirstBootRun = !SetupData.FirstBootSetup && EndFirstBootSetup();
+    if (!ComponentsOnly && !SetupData.FirstBootSetup)
         DPRINT1("Disk signature check finished with exit code %lu\n", RunExpandStorage(L"/u"));
     /* An automated session's tests own BITS and the network, so no component is downloaded under them */
-    if (!ComponentsOnly && HasAutomationPayload())
+    if (!ComponentsOnly && !SetupData.FirstBootSetup && HasAutomationPayload())
         return OOBE_SKIPPED;
-    if (!ComponentsOnly && IsUnattendedFirstBoot())
+    if (!ComponentsOnly && !SetupData.FirstBootSetup && IsUnattendedFirstBoot())
     {
         InstallUnattendedComponents();
         return OOBE_SKIPPED;
@@ -1730,7 +2011,7 @@ wWinMain(
     SetupData.DefaultKBLayout[0] = UNICODE_NULL;
     SetupData.SecondKBLayout[0] = UNICODE_NULL;
     OobeInProgress = IsOobeInProgress();
-    if (OobeInProgress || !GetComputerNameExW(ComputerNamePhysicalNetBIOS, SetupData.ComputerName, &cchName))
+    if ((!SetupData.FirstBootSetup && OobeInProgress) || !GetComputerNameExW(ComputerNamePhysicalNetBIOS, SetupData.ComputerName, &cchName))
         GenerateComputerName(SetupData.ComputerName);
     SetupData.TimeZoneIndex = (ULONG)-1;
     GetTimeZoneListIndex(&SetupData.TimeZoneIndex);
@@ -1746,14 +2027,16 @@ wWinMain(
     }
     DPRINT1("First-boot setup lists %lu components\n", OobeAppCount);
 
-    if (!ComponentsOnly && UpgradeInstalledCopy())
+    if (!ComponentsOnly && !SetupData.FirstBootSetup && UpgradeInstalledCopy())
     {
         if (SUCCEEDED(hrCom))
             CoUninitialize();
         return OOBE_SKIPPED;
     }
 
-    if (!ComponentsOnly)
+    if (SetupData.FirstBootSetup)
+        RunSetupFrame(&SetupData, FirstBootPages, ARRAYSIZE(FirstBootPages));
+    else if (!ComponentsOnly)
     {
         FirstPage = (RunExpandStorage(L"/n") == ERROR_SUCCESS) ? 0 : 1;
         DPRINT1("Storage expansion %s\n", FirstPage == 0 ? "offered" : "not offered");

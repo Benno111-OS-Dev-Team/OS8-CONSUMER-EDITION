@@ -182,6 +182,7 @@ typedef struct _BM_STARTUP
 #define BM_PROFILE_SAFE_MODE         4
 #define BM_PROFILE_SAFE_MODE_NETWORK 5
 #define BM_PROFILE_VERBOSE_BOOT      6
+#define BM_PROFILE_SETUP_MESSAGES    7
 
 typedef struct _OSL_PARAMETERS
 {

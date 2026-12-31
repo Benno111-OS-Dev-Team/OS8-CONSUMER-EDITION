@@ -12,6 +12,7 @@
 #include <internal/kdlink.h>
 #include <ntos/inbv/logo.h>
 #include <libernt/smpdbg.h>
+#include <libernt/verboseboot.h>
 #define NDEBUG
 #include <debug.h>
 #include <libernt/buildno.h>
@@ -1154,6 +1155,7 @@ Phase1InitializationDiscard(
     RTL_USER_PROCESS_INFORMATION ProcessInformation;
     LARGE_INTEGER BootTime;
     LONGLONG FirstBootTime;
+    BOOLEAN SetupMessages = OsSetupMessagesRequested(LoaderBlock->LoadOptions);
 
     ExpInitializationPhase = 1;
 
@@ -1172,12 +1174,14 @@ Phase1InitializationDiscard(
     ExpStartBootDisplay(LoaderBlock);
 
     if (KdVerboseBootEnabled()) DbgPrint("OS startup: Initializing power manager\n");
+    else if (SetupMessages) InbvDisplayString("Initializing power manager");
     if (!PoInitSystem(1))
     {
         KeBugCheck(PHASE1_INITIALIZATION_FAILED);
     }
 
     if (KdVerboseBootEnabled()) DbgPrint("OS startup: Starting all processors\n");
+    else if (SetupMessages) InbvDisplayString("Starting all processors");
     KeStartAllProcessors();
     KiCompleteProcessorNumbering();
 #ifdef KERNEL_KCSAN
@@ -1199,18 +1203,21 @@ Phase1InitializationDiscard(
      * returns there is no root to look up from.
      */
     if (KdVerboseBootEnabled()) DbgPrint("OS startup: Initializing object manager\n");
+    else if (SetupMessages) InbvDisplayString("Initializing object manager");
     if (!ObInitSystem())
     {
         KeBugCheck(OBJECT1_INITIALIZATION_FAILED);
     }
 
     if (KdVerboseBootEnabled()) DbgPrint("OS startup: Initializing executive\n");
+    else if (SetupMessages) InbvDisplayString("Initializing executive");
     if (!ExInitSystem())
     {
         KeBugCheck(PHASE1_INITIALIZATION_FAILED);
     }
 
     if (KdVerboseBootEnabled()) DbgPrint("OS startup: Initializing scheduler and timers\n");
+    else if (SetupMessages) InbvDisplayString("Initializing scheduler and timers");
     if (!KeInitSystem())
     {
         KeBugCheck(PHASE1_INITIALIZATION_FAILED);
@@ -1220,6 +1227,7 @@ Phase1InitializationDiscard(
     KdVerboseBootEnableDpc();
 
     if (KdVerboseBootEnabled()) DbgPrint("OS startup: Initializing security subsystem\n");
+    else if (SetupMessages) InbvDisplayString("Initializing security subsystem");
     if (!SeInitSystem())
     {
         KeBugCheck(SECURITY1_INITIALIZATION_FAILED);
@@ -1231,12 +1239,14 @@ Phase1InitializationDiscard(
      * hook above retires the early mappings it was using until then.
      */
     if (KdVerboseBootEnabled()) DbgPrint("OS startup: Initializing virtual memory\n");
+    else if (SetupMessages) InbvDisplayString("Initializing virtual memory");
     if (!MmInitSystem(1, LoaderBlock))
     {
         KeBugCheck(PHASE1_INITIALIZATION_FAILED);
     }
 
     if (KdVerboseBootEnabled()) DbgPrint("OS startup: Initializing process manager\n");
+    else if (SetupMessages) InbvDisplayString("Initializing process manager");
     if (!PsInitSystem(LoaderBlock))
     {
         KeBugCheck(PROCESS1_INITIALIZATION_FAILED);
@@ -1262,6 +1272,7 @@ Phase1InitializationDiscard(
     }
 
     if (KdVerboseBootEnabled()) DbgPrint("OS startup: Initializing registry\n");
+    else if (SetupMessages) InbvDisplayString("Initializing registry");
     if (!CmInitSystem1())
     {
         KeBugCheck(CONFIG_INITIALIZATION_FAILED);
@@ -1308,6 +1319,7 @@ Phase1InitializationDiscard(
     KseInitialize();
 
     if (KdVerboseBootEnabled()) DbgPrint("OS startup: Initializing I/O and boot drivers\n");
+    else if (SetupMessages) InbvDisplayString("Initializing I/O and boot drivers");
     if (!IoInitSystem(LoaderBlock))
     {
         KeBugCheck(IO1_INITIALIZATION_FAILED);
@@ -1329,12 +1341,14 @@ Phase1InitializationDiscard(
     }
 
     if (KdVerboseBootEnabled()) DbgPrint("OS startup: Launching initial system process\n");
+    else if (SetupMessages) InbvDisplayString("Launching initial system process");
     ExpLoadInitialProcess(&ProcessInformation);
 
     /* The first process is created with its thread held; it starts here */
     ZwResumeThread(ProcessInformation.ThreadHandle, NULL);
 
     if (KdVerboseBootEnabled()) DbgPrint("OS startup: Kernel startup finished; waiting for graphics handoff\n");
+    else if (SetupMessages) InbvDisplayString("Kernel startup finished; waiting for graphics handoff");
     FinalizeBootLogo();
 
     if (!PoInitSystem(3))

@@ -95,7 +95,12 @@ RdAdvance(
     if (Percent / 10 != RdPercent / 10)
         OslTrace("RAM disk: %lu%% of %I64u MB", Percent, RdTotalBytes >> 20);
     RdPercent = Percent;
-    FwPrint(L"\rLoading files... %lu%%", Percent);
+    {
+        CHAR Status[64];
+        FwBootPercent = 25 + Percent / 2;
+        RtlStringCchPrintfA(Status, RTL_NUMBER_OF(Status), "Loading files... %lu%%", Percent);
+        FwBootStatus(Status);
+    }
 }
 
 static
@@ -120,7 +125,11 @@ RdRead(
         else
         {
             if (RdTotalBytes == MAXULONGLONG && Chunk >= RD_READ_CHUNK)
-                FwPrint(L"Reading installation media at byte %I64u...\r\n", Offset);
+            {
+                CHAR Line[80];
+                RtlStringCchPrintfA(Line, RTL_NUMBER_OF(Line), "Reading installation media at %I64u MiB", Offset >> 20);
+                FwBootStatus(Line);
+            }
             if (!DkRead(&Source->Device, Offset, Chunk, Buffer))
                 return FALSE;
         }
@@ -995,7 +1004,7 @@ OslBuildRamdisk(
         File.Size = FileSize;
     }
 
-    FwPrint(L"\r                      \r");
+    FwBootStatus("RAM disk: finishing installation volume");
     OslTrace("RAM disk: %s, %I64u MB", Success ? "built" : "failed", RdSize >> 20);
 
     if (File.Memory)

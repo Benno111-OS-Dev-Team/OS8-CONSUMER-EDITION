@@ -129,6 +129,8 @@ OslCheckEarlyStartup(VOID)
             ULONG Prefix = RTL_NUMBER_OF(BM_LOAD_OPTIONS_PREFIX) - 1;
             if (OsVerboseBootRequestedWide(Options + Start + Prefix, Chars - Start - Prefix))
                 OslEnableVerboseBoot();
+            if (OsSetupMessagesRequestedWide(Options + Start + Prefix, Chars - Start - Prefix))
+                FwAdvancedSetupMessages = TRUE;
             break;
         }
         if (i - Start > OSL_STARTUP_PREFIX_CHARS &&
@@ -138,9 +140,18 @@ OslCheckEarlyStartup(VOID)
                             i - Start - OSL_STARTUP_PREFIX_CHARS);
             if (OslStartup.Profile == BM_PROFILE_VERBOSE_BOOT)
                 OslEnableVerboseBoot();
+            if (OslStartup.Profile == BM_PROFILE_SETUP_MESSAGES)
+                FwAdvancedSetupMessages = TRUE;
         }
         if (Start == i) break;
     }
+    if (FwAdvancedSetupMessages && !FwVerboseBoot)
+    {
+        FwDebugEnabled = FALSE;
+        FwDebugScreen = FALSE;
+    }
+    if (OslStartup.Profile >= 1 && OslStartup.Profile <= 3)
+        FwBootSplashEnabled = FALSE;
 }
 
 static
@@ -538,6 +549,9 @@ OslMain(VOID)
         FwDebugAnnounce("OS Loader", FALSE);
     }
     FwDebugScreen = FwVerboseBoot || OslHasDebugPort(Options, "SCREEN");
+    FwAdvancedSetupMessages |= OsSetupMessagesRequested(Options);
+    if (FwDebugScreen)
+        FwBootSplashEnabled = FALSE;
 
     Length = strlen(SystemRoot);
     if (Length == 0 || SystemRoot[Length - 1] != '\\')
@@ -617,6 +631,7 @@ OslMain(VOID)
 
     LoaderBlock->ConfigurationRoot = OslBuildConfigurationTree(LoaderBlock);
 
+    FwBootPercent = 75;
     FwBootStatus("OS Loader: loading system registry and kernel files");
     OslTrace("OS loader: loading the SYSTEM hive");
     if (!OslLoadSystemHive(LoaderBlock, &OsDevice, SystemRoot))
@@ -673,6 +688,7 @@ OslMain(VOID)
         return;
     }
 
+    FwBootPercent = 85;
     FwBootStatus("OS Loader: loading boot drivers");
     OslTrace("OS loader: loading the boot drivers");
     if (!OslLoadBootDrivers(LoaderBlock, &OsDevice, SystemRoot))
@@ -689,6 +705,7 @@ OslMain(VOID)
         return;
     }
 
+    FwBootPercent = 95;
     FwBootStatus("Starting OS: preparing kernel address space and firmware handoff");
     OslTrace("OS loader: preparing the kernel address space");
     if (!OslArchPrepareHandoff(LoaderBlock))
@@ -728,8 +745,11 @@ BlMain(VOID)
     PUCHAR Stack;
 
     FwBootProgressEnabled = TRUE;
-    FwBootStatus("\fOS Loader: entered loader - reading startup options");
+    FwBootSplashEnabled = TRUE;
+    FwBootPercent = 10;
+    FwBootStatus("\fOS Loader: entered loader");
     OslCheckEarlyStartup();
+    FwBootStatus("\fOS Loader: entered loader - reading startup options");
     FwBootStatus("OS Loader: describing platform and memory");
     FwDebugAnnounce("OS Loader", FALSE);
     OslTrace("OS loader: describing the platform");

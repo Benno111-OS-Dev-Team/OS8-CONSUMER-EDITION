@@ -170,8 +170,7 @@ GetRegistrySettings(PGINA_CONTEXT pgContext)
     }
 
     rc = ReadRegDwordValue(hKey, L"AutoAdminLogon", &dwValue);
-    if (rc == ERROR_SUCCESS)
-        pgContext->bAutoAdminLogon = !!dwValue;
+    pgContext->bAutoAdminLogon = (rc == ERROR_SUCCESS && dwValue && !pgContext->bAutoLogonAttempted);
     /* A session started for a remote client signs in with that client's account */
     if (ProcessIdToSessionId(GetCurrentProcessId(), &dwSession) && WTSGetActiveConsoleSessionId() != 0 &&
         dwSession != WTSGetActiveConsoleSessionId())
@@ -1192,6 +1191,7 @@ WlxDisplaySASNotice(
         }
 
         pgContext->bAutoAdminLogon = FALSE;
+        pgContext->bAutoLogonAttempted = TRUE;
     }
 
     pGinaUI->DisplaySASNotice(pgContext);

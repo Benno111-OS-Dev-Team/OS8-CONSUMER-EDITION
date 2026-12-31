@@ -6,6 +6,7 @@
  */
 
 #include "../../../bootloader/winload/startup.c"
+#include <libernt/drivers/bootvid/startup_layout.h>
 
 #undef printf
 int printf(const char *, ...);
@@ -64,6 +65,30 @@ int main(void)
     CHECK(!OsVerboseBootRequestedWide(L"VERBOSEBOOT", 10));
     CHECK(OsVerboseBootRequestedWide(L"VERBOSEBOOT", 11));
     CHECK(!OsVerboseBootRequestedWide(NULL, 11));
+    CHECK(OsSetupMessagesRequested("MININT /setupmessages"));
+    CHECK(!OsSetupMessagesRequested("SETUPMESSAGESX"));
+    CHECK(OsSetupMessagesRequestedWide(L"SETUPMESSAGES", 13));
+    CHECK(!OsSetupMessagesRequestedWide(L"SETUPMESSAGES", 12));
+    CHECK(!OsVerboseBootRequested("SETUPMESSAGES"));
+    {
+        const ULONG Sizes[][2] = {{320,240},{640,480},{1024,768},{1920,1080},{3840,2160}};
+        INBV_STARTUP_RECT Logo, Bar;
+        for (i = 0; i < RTL_NUMBER_OF(Sizes); ++i)
+        {
+            ULONG Width = Sizes[i][0], Height = Sizes[i][1];
+            CHECK(InbvStartupLayout(Width, Height, 216, 180, &Logo, &Bar));
+            CHECK(Logo.Width <= 162 && Logo.Height <= 135);
+            CHECK(Logo.Y + Logo.Height / 2 <= Height / 3);
+            CHECK(Bar.Y >= Logo.Y + Logo.Height && Bar.Y + Bar.Height <= Height);
+            CHECK(Bar.X + Bar.Width <= Width);
+            CHECK(InbvStartupFilledWidth(Bar.Width, 0) == 0);
+            CHECK(InbvStartupFilledWidth(Bar.Width, 10000) == Bar.Width);
+        }
+        CHECK(!InbvStartupRoundedPixel(80, 10, 0, 0));
+        CHECK(InbvStartupRoundedPixel(80, 10, 40, 0));
+        CHECK(!InbvStartupRoundedPixel(0, 10, 0, 0));
+        CHECK(INBV_STARTUP_FILL_GRAY > INBV_STARTUP_TRACK_GRAY);
+    }
 
     for (i = 0; i < RTL_NUMBER_OF(Stored); i++)
     {
@@ -75,6 +100,11 @@ int main(void)
         CHECK(!Count("DEBUG") && !Count("DEBUGPORT="));
         CHECK(!Count("LOCAL_BROADCAST=") && !Count("local_broadcast="));
         CHECK(!Count("CRASH_RELAY=") && !Count("crash_relay="));
+
+        Choose(BM_PROFILE_SETUP_MESSAGES, Stored[i]);
+        CHECK(Count("SETUPMESSAGES") == 1 && Count("NODEBUG") == 1);
+        CHECK(!Count("VERBOSEBOOT") && !Count("DEBUG") && !Count("DEBUGPORT="));
+        CHECK(!Count("LOCAL_BROADCAST=") && !Count("CRASH_RELAY="));
 
         Choose(BM_PROFILE_DEBUGGING, Stored[i]);
         CHECK(Count("DEBUGPORT=NET") == 1);
@@ -99,6 +129,9 @@ int main(void)
     CHECK(Count("VERBOSEBOOT") == 1 && Count("NODEBUG") == 1 && Count("BOOTLOG") == 1);
     CHECK(!Count("DEBUGPORT=") && !Count("DEBUGGER=") && !Count("CRASHDEBUG") && !Count("BREAK"));
     CHECK(!Count("SOS") && !Count("NOGUIBOOT") && Count("SAFEBOOT:MINIMAL") == 1);
+    Choose(BM_PROFILE_SETUP_MESSAGES, "VERBOSEBOOT DEBUG DEBUGPORT=NET NOGUIBOOT SOS");
+    CHECK(Count("SETUPMESSAGES") == 1 && Count("NODEBUG") == 1);
+    CHECK(!Count("VERBOSEBOOT") && !Count("DEBUG") && !Count("NOGUIBOOT") && !Count("SOS"));
     Choose(0, "NOTVERBOSEBOOT VERBOSEBOOT=0");
     CHECK(!OsVerboseBootRequested(Options) && !strcmp(Options, "NOTVERBOSEBOOT VERBOSEBOOT=0"));
     Choose(BM_PROFILE_DEBUGGING, "/verboseboot BOOTLOG NODEBUG");

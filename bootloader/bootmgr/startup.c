@@ -19,6 +19,7 @@ static PCSTR BmStartupNames[] =
     "Safe mode",
     "Safe mode with networking",
     "Verbose startup",
+    "Advanced setup messages",
     "Debugging",
     "Debugging (isolated)",
 #ifdef REMOTE_ASSISTANCE
@@ -33,6 +34,7 @@ static PCSTR BmStartupDescriptions[] =
     "Like Safe mode, with the network drivers and services as well.",
     "Shows the OS loader and detailed kernel startup log instead of the logo. Records driver loading "
     "results and does not enable the kernel debugger or its network transport.",
+    "Keeps the OS logo and progress bar, showing the current startup operation underneath.",
     "Starts OS with the kernel debugger. The log shows on the screen and goes to a log file, "
     "the serial port and the network cable without encryption. A debugger at the other end can "
     "read it and break in. OS maintainers have one.",
@@ -51,6 +53,7 @@ static const ULONG BmStartupProfiles[] =
     BM_PROFILE_SAFE_MODE,
     BM_PROFILE_SAFE_MODE_NETWORK,
     BM_PROFILE_VERBOSE_BOOT,
+    BM_PROFILE_SETUP_MESSAGES,
     BM_PROFILE_DEBUGGING,
     BM_PROFILE_ISOLATED_DEBUGGING,
 #ifdef REMOTE_ASSISTANCE

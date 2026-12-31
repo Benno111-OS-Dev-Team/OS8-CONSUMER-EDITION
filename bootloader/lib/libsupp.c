@@ -129,12 +129,20 @@ CHECK_PAGED_CODE_RTL(
 BOOLEAN FwDebugScreen;
 BOOLEAN FwVerboseBoot;
 BOOLEAN FwBootProgressEnabled;
+BOOLEAN FwBootSplashEnabled;
+BOOLEAN FwBootStatusActive;
+BOOLEAN FwAdvancedSetupMessages;
+ULONG FwBootPercent;
 
 VOID
 FwBootStatus(_In_ PCSTR Text)
 {
     if (FwBootProgressEnabled)
+    {
+        FwBootStatusActive = TRUE;
         FwPrint(L"%hs\r\n", Text);
+        FwBootStatusActive = FALSE;
+    }
 }
 BOOLEAN FwDebugEnabled = DBG;
 

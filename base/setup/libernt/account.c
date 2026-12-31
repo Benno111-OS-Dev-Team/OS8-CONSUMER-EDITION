@@ -309,6 +309,16 @@ ApplyAccountSettings(
         ErrorId = IDS_ERROR_COMPUTERNAME;
         FocusId = IDC_COMPUTERNAME;
     }
+    else if (pSetupData->FirstBootSetup && !UserName[0])
+    {
+        ErrorId = IDS_FIRSTBOOT_ACCOUNT_REQUIRED;
+        FocusId = IDC_USERNAME;
+    }
+    else if (pSetupData->FirstBootSetup && !pSetupData->SingleUser && !Password1[0])
+    {
+        ErrorId = IDS_FIRSTBOOT_PASSWORD_REQUIRED;
+        FocusId = IDC_PASSWORD1;
+    }
     else if (UserName[0] && !IsValidSetupUserName(UserName))
     {
         ErrorId = IDS_ERROR_USERNAME;
@@ -374,11 +384,12 @@ UpdateAccountNextButton(
     _In_ HWND hwndDlg)
 {
     BOOL HasUser = (GetWindowTextLengthW(GetDlgItem(hwndDlg, IDC_USERNAME)) != 0);
+    PSETUPDATA Data = (PSETUPDATA)GetWindowLongPtrW(hwndDlg, GWLP_USERDATA);
 
     EnableDlgItem(hwndDlg, IDC_PASSWORD1, HasUser);
     EnableDlgItem(hwndDlg, IDC_PASSWORD2, HasUser);
     EnableDlgItem(hwndDlg, IDC_PASSWORDHINT, HasUser);
-    SetupFrameSetButtonText(hwndDlg, IDC_FRAME_NEXT, HasUser ? IDS_NEXTBTN : IDS_SKIPBTN);
+    SetupFrameSetButtonText(hwndDlg, IDC_FRAME_NEXT, (HasUser || (Data && Data->FirstBootSetup)) ? IDS_NEXTBTN : IDS_SKIPBTN);
 }
 
 INT_PTR
@@ -440,6 +451,10 @@ AccountPageProc(
             break;
 
         case SPN_SETACTIVE:
+            if (pSetupData->FirstBootSetup)
+                SetDlgItemTextW(hwndDlg, IDC_FIRSTBOOT_ACCOUNT_NOTE, pSetupData->SingleUser ?
+                    L"Your administrator account will sign in automatically at startup." :
+                    L"Your administrator account requires a password to sign in.");
             UpdateAccountNextButton(hwndDlg);
             SetFocus(GetDlgItem(hwndDlg, IDC_USERNAME));
             return TRUE;

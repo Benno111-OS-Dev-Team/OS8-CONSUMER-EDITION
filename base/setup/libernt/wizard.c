@@ -29,8 +29,6 @@ static const SETUP_PAGE_INFO SetupPages[SETUP_PAGE_COUNT] =
       SETUP_PAGE_BACK | SETUP_PAGE_SKIP_UNATTEND | SETUP_PAGE_OPTIONAL | SETUP_PAGE_SKIP_UPGRADE },
     { IDD_DISKPAGE,     DiskPageProc,     IDS_DRIVETITLE,    IDS_DISKSUBTITLE,
       SETUP_PAGE_BACK | SETUP_PAGE_OPTIONAL | SETUP_PAGE_SKIP_UPGRADE },
-    { IDD_ACCOUNTPAGE,  AccountPageProc,  IDS_ACCOUNTTITLE,  IDS_ACCOUNTZONESUBTITLE,
-      SETUP_PAGE_BACK | SETUP_PAGE_SKIP_UNATTEND | SETUP_PAGE_SKIP_UPGRADE },
     { IDD_READYPAGE,    ReadyPageProc,    IDS_READYTITLE,    IDS_READYSUBTITLE,       SETUP_PAGE_BACK | SETUP_PAGE_SKIP_UNATTEND },
     { IDD_PROCESSPAGE,  InstallPageProc,  IDS_PROCESSTITLE,  IDS_PROCESSSUBTITLE,     0 },
     { IDD_FINISHPAGE,   DonePageProc,     IDS_DONETITLE,     0,                       0 },
@@ -90,7 +88,6 @@ FillSummary(
     WCHAR Changes[2048];
     WCHAR Target[96];
     WCHAR Size[32];
-    WCHAR Account[UNLEN + 1];
 
     if (pSetupData->bUpgrade)
     {
@@ -127,13 +124,7 @@ FillSummary(
                FindChoiceName(pSetupData->Locales, pSetupData->LocaleCount, pSetupData->DefaultLanguage));
     AppendLine(Text, ARRAYSIZE(Text), IDS_READY_KEYBOARD,
                FindChoiceName(pSetupData->Layouts, pSetupData->LayoutCount, pSetupData->DefaultKBLayout));
-    AppendLine(Text, ARRAYSIZE(Text), IDS_READY_COMPUTER, pSetupData->ComputerName);
-    if (pSetupData->UserName[0])
-        AppendLine(Text, ARRAYSIZE(Text), IDS_READY_ACCOUNT, pSetupData->UserName);
-    else if (GetBuiltinAdministratorName(Account, ARRAYSIZE(Account)))
-        AppendLine(Text, ARRAYSIZE(Text), IDS_READY_ACCOUNT, Account);
-    if (pSetupData->TimeZoneName[0])
-        AppendLine(Text, ARRAYSIZE(Text), IDS_READY_TIMEZONE, pSetupData->TimeZoneName);
+    StringCchCatW(Text, ARRAYSIZE(Text), L"Account and services will be configured after the first boot.\r\n");
 
     SetDlgItemTextW(hwndDlg, IDC_READY_SUMMARY, Text);
 }

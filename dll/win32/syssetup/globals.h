@@ -152,4 +152,6 @@ EnableVisualTheme(
     _In_opt_ HWND hwndParent,
     _In_opt_ PCWSTR ThemeFile);
 
+VOID StartServiceAccountServices(VOID);
+
 /* EOF */

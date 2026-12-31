@@ -111,6 +111,11 @@ typedef struct _SETUPDATA
 
     PPARTLIST PartitionList;
     BOOL bInstalled;
+    BOOL FirstBootSetup;
+    BOOL SingleUser;
+    BOOL AutoUpdates;
+    BOOL AutoPrinting;
+    BOOL AutoSharing;
     BOOL bUpgrade;
     BOOL bUpgradeOnly;
     BOOL bAlongside;
@@ -184,7 +189,6 @@ typedef enum _SETUP_PAGE
     SETUP_PAGE_LANGUAGE,
     SETUP_PAGE_TYPE,
     SETUP_PAGE_DISK,
-    SETUP_PAGE_ACCOUNT,
     SETUP_PAGE_READY,
     SETUP_PAGE_INSTALL,
     SETUP_PAGE_DONE,

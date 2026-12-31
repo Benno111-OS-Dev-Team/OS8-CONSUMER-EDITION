@@ -96,7 +96,7 @@ BEGIN
     LTEXT "&Fuso horário:", IDC_STATIC, 0, 96, 95, 9
     COMBOBOX IDC_TIMEZONELIST, 100, 94, 190, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     AUTOCHECKBOX "Ajustar automaticamente a &hora de verão", IDC_AUTODAYLIGHT, 100, 111, 190, 10, WS_TABSTOP
-    LTEXT "Esta conta é membro do grupo Administradores. Se deixar a palavra-passe vazia, o OS inicia sessão nela automaticamente.", IDC_STATIC, 0, 130, 290, 26
+    LTEXT "Esta conta é membro do grupo Administradores. Se deixar a palavra-passe vazia, o OS inicia sessão nela automaticamente.", IDC_FIRSTBOOT_ACCOUNT_NOTE, 0, 130, 290, 26
 END
 
 IDD_READYPAGE DIALOGEX 0, 0, 290, 160

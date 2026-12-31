@@ -22,3 +22,26 @@ BEGIN
     PUSHBUTTON "", IDOK, 193, 199, 62, 14
     DEFPUSHBUTTON "", IDCANCEL, 261, 199, 62, 14
 END
+
+IDD_FIRSTBOOT_SERVICES DIALOGEX 0, 0, 290, 160
+STYLE DS_SHELLFONT | DS_CONTROL | WS_CHILD
+FONT 8, "MS Shell Dlg"
+BEGIN
+    LTEXT "Choose which optional services should start automatically.", IDC_STATIC, 0, 4, 290, 20
+    AUTOCHECKBOX "OS Update - automatically check for new builds", IDC_FIRSTBOOT_UPDATES, 0, 28, 290, 14, WS_TABSTOP
+    AUTOCHECKBOX "Print spooler", IDC_FIRSTBOOT_PRINTING, 0, 46, 290, 14, WS_TABSTOP
+    AUTOCHECKBOX "File and printer sharing", IDC_FIRSTBOOT_SHARING, 0, 64, 290, 14, WS_TABSTOP
+    LTEXT "Unchecked services can be started manually when needed.", IDC_STATIC, 0, 84, 290, 20
+    AUTOCHECKBOX "Single-user computer - sign in automatically at startup", IDC_FIRSTBOOT_SINGLE, 0, 108, 290, 14, WS_TABSTOP
+    LTEXT "Leave unchecked on shared computers. Automatic sign-in allows anyone with physical access to open your account.", IDC_STATIC, 0, 128, 290, 28
+END
+
+STRINGTABLE
+BEGIN
+    IDS_FIRSTBOOT_CONFIG "Preparing OS"
+    IDS_FIRSTBOOT_CONFIGSUB "Completing system configuration on the installed system."
+    IDS_FIRSTBOOT_SERVICES "System services and sign-in"
+    IDS_FIRSTBOOT_SERVICESSUB "Choose how this computer should start."
+    IDS_FIRSTBOOT_ACCOUNT_REQUIRED "Enter a name for your new account."
+    IDS_FIRSTBOOT_PASSWORD_REQUIRED "Set a password for this shared computer."
+END

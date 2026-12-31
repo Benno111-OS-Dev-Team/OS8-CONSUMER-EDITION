@@ -85,3 +85,10 @@ add_test(NAME setup.media_upgrade COMMAND setup_media_upgrade)
 
 add_executable(setup_ext4_policy t_ext4_policy.c)
 add_test(NAME setup.ext4_policy COMMAND setup_ext4_policy)
+
+host_extract(${CMAKE_CURRENT_BINARY_DIR}/firstboot_gate.h
+    SOURCE ${REACTOS_HOST_SOURCE_ROOT}/base/setup/libernt/oobe.c
+    FUNCTIONS WriteFirstBootLogonSettings EndInteractiveFirstBoot)
+add_executable(setup_firstboot_gate t_firstboot_gate.c ${CMAKE_CURRENT_BINARY_DIR}/firstboot_gate.h)
+target_include_directories(setup_firstboot_gate PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+add_test(NAME setup.firstboot_gate COMMAND setup_firstboot_gate)

@@ -43,7 +43,7 @@ typedef struct _TARGET_SETTINGS
 
 /* Components= of the settings the GUI setup passes (libernt.c ConfigureInstalledSystem) */
 #define TARGET_COMPONENTS_NONE       0
-#define TARGET_COMPONENTS_PAGE       1 /* the first logon shows the components page */
+#define TARGET_COMPONENTS_PAGE       1 /* interactive configuration before the first logon */
 #define TARGET_COMPONENTS_UNATTENDED 2 /* the first logon installs the components marked Unattended, silently */
 
 typedef struct _TARGET_REGISTRATION
@@ -753,6 +753,57 @@ WriteTargetLogon(
     return ERROR_SUCCESS;
 }
 
+/* Only optional services are held back. Kernel, storage, PnP, RPC, SAM,
+ * graphics and the basic network stack retain their installed startup types. */
+static DWORD
+ScheduleInteractiveFirstBoot(VOID)
+{
+    static PCWSTR Services[] = {L"Spooler", L"LanmanServer"};
+    WCHAR Path[128];
+    HKEY Key;
+    DWORD Error, Index;
+
+    for (Index = 0; Index < ARRAYSIZE(Services); ++Index)
+    {
+        StringCchPrintfW(Path, ARRAYSIZE(Path),
+                         L"SYSTEM\\CurrentControlSet\\Services\\%s", Services[Index]);
+        Error = RegOpenKeyExW(HKEY_LOCAL_MACHINE, Path, 0, KEY_SET_VALUE, &Key);
+        if (Error == ERROR_FILE_NOT_FOUND)
+            continue;
+        if (Error != ERROR_SUCCESS)
+            return Error;
+        Error = SetRegDword(Key, L"Start", SERVICE_DEMAND_START);
+        RegCloseKey(Key);
+        if (Error != ERROR_SUCCESS)
+            return Error;
+    }
+
+    Error = RegOpenKeyExW(HKEY_LOCAL_MACHINE,
+                         L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon",
+                         0, KEY_SET_VALUE, &Key);
+    if (Error != ERROR_SUCCESS)
+        return Error;
+    Error = SetRegString(Key, L"AutoAdminLogon", REG_SZ, L"0");
+    RegDeleteValueW(Key, L"DefaultPassword");
+    RegCloseKey(Key);
+    if (Error != ERROR_SUCCESS)
+        return Error;
+
+    Error = RegCreateKeyExW(HKEY_LOCAL_MACHINE, L"SYSTEM\\Setup", 0, NULL,
+                            0, KEY_SET_VALUE, NULL, &Key, NULL);
+    if (Error != ERROR_SUCCESS)
+        return Error;
+    Error = SetRegString(Key, L"CmdLine", REG_EXPAND_SZ,
+                         L"%SystemRoot%\\system32\\oobe\\oobe.exe /firstboot");
+    if (!Error) Error = SetRegDword(Key, L"OOBEInProgress", 1);
+    if (!Error) Error = SetRegDword(Key, L"SystemSetupInProgress", 1);
+    if (!Error) Error = SetRegDword(Key, L"OsFirstBootPending", 1);
+    if (!Error) Error = SetRegDword(Key, L"OsFirstBootConfigPending", 1);
+    if (!Error) Error = SetRegDword(Key, L"SetupType", 1);
+    RegCloseKey(Key);
+    return Error;
+}
+
 static DWORD
 ScheduleFirstBootComponents(
     _In_ PTARGET_SETTINGS Settings)
@@ -766,6 +817,9 @@ ScheduleFirstBootComponents(
     {
         return ERROR_FILE_NOT_FOUND;
     }
+
+    if (Settings->Components == TARGET_COMPONENTS_PAGE)
+        return ScheduleInteractiveFirstBoot();
 
     Error = RegCreateKeyExW(HKEY_LOCAL_MACHINE,
                             L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run",
@@ -840,10 +894,11 @@ TargetRegistrationCallback(
     return SetupDefaultQueueCallbackW(Registration->DefaultContext, Notification, Param1, Param2);
 }
 
-static VOID
+static DWORD
 RegisterTargetComponents(VOID)
 {
     TARGET_REGISTRATION Registration;
+    DWORD Error = ERROR_SUCCESS;
 
     Registration.DefaultContext = SetupInitDefaultQueueCallback(NULL);
 
@@ -861,7 +916,8 @@ RegisterTargetComponents(VOID)
                                          NULL,
                                          NULL))
         {
-            DPRINT1("SetupInstallFromInfSectionW(RegistrationPhase2) failed (Error %lu)\n", GetLastError());
+            Error = GetLastError();
+            DPRINT1("SetupInstallFromInfSectionW(RegistrationPhase2) failed (Error %lu)\n", Error);
         }
 
         WaitWow64Registration();
@@ -869,12 +925,49 @@ RegisterTargetComponents(VOID)
     }
     _SEH2_EXCEPT(EXCEPTION_EXECUTE_HANDLER)
     {
+        Error = ERROR_GEN_FAILURE;
         DPRINT1("Exception 0x%08lx while registering the components\n", _SEH2_GetExceptionCode());
     }
     _SEH2_END;
 
     if (Registration.DefaultContext)
         SetupTermDefaultQueueCallback(Registration.DefaultContext);
+    return Error;
+}
+
+/* Called by the trusted Winlogon setup process, on the running target. */
+DWORD WINAPI
+CompleteOsFirstBootConfiguration(VOID)
+{
+    ITEMSDATA ItemsData = { NULL };
+    DWORD Pending = 0, Size = sizeof(Pending), Error;
+
+    Error = RegGetValueW(HKEY_LOCAL_MACHINE, L"SYSTEM\\Setup",
+                         L"OsFirstBootPending", RRF_RT_REG_DWORD, NULL, &Pending, &Size);
+    if (Error || !Pending)
+        return ERROR_INVALID_STATE;
+    Size = sizeof(Pending);
+    Error = RegGetValueW(HKEY_LOCAL_MACHINE, L"SYSTEM\\Setup",
+                         L"OsFirstBootConfigPending", RRF_RT_REG_DWORD, NULL, &Pending, &Size);
+    if (Error || !Pending)
+        return Error;
+
+    hSysSetupInf = SetupOpenInfFileW(L"syssetup.inf", NULL, INF_STYLE_WIN4, NULL);
+    if (hSysSetupInf == INVALID_HANDLE_VALUE)
+        return GetLastError();
+
+    StartServiceAccountServices();
+    StartWow64Registration(NULL);
+    Error = RegisterTargetComponents();
+    if (!Error)
+        InstallStartMenuItems(&ItemsData);
+    SetupCloseInfFile(hSysSetupInf);
+    hSysSetupInf = INVALID_HANDLE_VALUE;
+    if (Error)
+        return Error;
+    Pending = 0;
+    return RegSetKeyValueW(HKEY_LOCAL_MACHINE, L"SYSTEM\\Setup",
+                           L"OsFirstBootConfigPending", REG_DWORD, &Pending, sizeof(Pending));
 }
 
 static BOOL
@@ -1228,6 +1321,7 @@ ConfigureTargetSystem(
     REGISTRATIONNOTIFY Notify;
     NTSTATUS Status;
     DWORD Error;
+    BOOL FirstBoot = !Settings->Upgrade && Settings->Components == TARGET_COMPONENTS_PAGE;
 
     if (!GetWindowsDirectoryW(LiveRoot, ARRAYSIZE(LiveRoot)))
         return GetLastError();
@@ -1279,7 +1373,8 @@ ConfigureTargetSystem(
         return GetLastError();
     if (!InstallSysSetupInfComponents(Settings->Upgrade ? (SPINST_ALL & ~SPINST_FILES) : SPINST_ALL))
         return GetLastError();
-    StartWow64Registration(hTargetDosDevices);
+    if (!FirstBoot)
+        StartWow64Registration(hTargetDosDevices);
     Error = EnableTargetPlugPlay();
     if (Error != ERROR_SUCCESS)
         return Error;
@@ -1312,10 +1407,12 @@ ConfigureTargetSystem(
     CreateSystemIdSeed(TRUE);
 
     ReportTargetPhase(5);
-    RegisterTargetComponents();
+    if (!FirstBoot)
+        RegisterTargetComponents();
 
     ReportTargetPhase(6);
-    InstallStartMenuItems(&ItemsData);
+    if (!FirstBoot)
+        InstallStartMenuItems(&ItemsData);
 
     ReportTargetPhase(7);
     if (!Settings->Upgrade)
@@ -1326,7 +1423,7 @@ ConfigureTargetSystem(
     /* FIXME: An upgrade keeps the installed SAM and SECURITY hives; accounts and privileges a newer build adds are not merged. */
 
     ReportTargetPhase(8);
-    if (!Settings->Upgrade)
+    if (!Settings->Upgrade && !FirstBoot)
     {
         if (*Settings->UserName)
             Status = CreateTargetAccount(Settings->UserName, Settings->Password);
@@ -1344,7 +1441,11 @@ ConfigureTargetSystem(
     {
         Error = ScheduleFirstBootComponents(Settings);
         if (Error != ERROR_SUCCESS)
+        {
             DPRINT1("ScheduleFirstBootComponents() failed (Error %lu)\n", Error);
+            if (FirstBoot)
+                return Error;
+        }
     }
     SetupCloseInfFile(hSysSetupInf);
     hSysSetupInf = INVALID_HANDLE_VALUE;

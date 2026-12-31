@@ -101,9 +101,11 @@ RunSetupThreadProc(
     DWORD dwType;
     DWORD dwSize;
     DWORD dwExitCode;
+    BOOL InteractiveFirstBoot;
 
     TRACE("RunSetup() called\n");
 
+RetrySetup:
     /* Open key */
     dwError = RegOpenKeyExW(HKEY_LOCAL_MACHINE,
                             L"SYSTEM\\Setup",
@@ -114,7 +116,7 @@ RunSetupThreadProc(
         return FALSE;
 
     /* Read key */
-    dwSize = sizeof(Shell);
+    dwSize = sizeof(Shell) - sizeof(WCHAR);
     dwError = RegQueryValueExW(hKey,
                                L"CmdLine",
                                NULL,
@@ -130,18 +132,24 @@ RunSetupThreadProc(
 
     /* Expand string (if applicable) */
     if (dwType == REG_EXPAND_SZ)
-        ExpandEnvironmentStringsW(Shell, CommandLine, ARRAYSIZE(CommandLine));
+    {
+        dwSize = ExpandEnvironmentStringsW(Shell, CommandLine, ARRAYSIZE(CommandLine));
+        if (!dwSize || dwSize > ARRAYSIZE(CommandLine))
+            return FALSE;
+    }
     else if (dwType == REG_SZ)
         wcscpy(CommandLine, Shell);
     else
         return FALSE;
 
+    InteractiveFirstBoot = (wcsstr(CommandLine, L"/firstboot") != NULL);
     TRACE("Should run '%s' now\n", debugstr_w(CommandLine));
 
     SwitchDesktop(WLSession->ApplicationDesktop);
     RemoveStatusMessage(WLSession);
 
     /* Start process */
+    ZeroMemory(&StartupInfo, sizeof(StartupInfo));
     StartupInfo.cb = sizeof(StartupInfo);
     StartupInfo.lpReserved = NULL;
     StartupInfo.lpDesktop = L"WinSta0\\Default";
@@ -163,6 +171,8 @@ RunSetupThreadProc(
     if (!Result)
     {
         TRACE("Failed to run setup process\n");
+        if (InteractiveFirstBoot)
+            goto IncompleteSetup;
         SwitchDesktop(WLSession->WinlogonDesktop);
         return FALSE;
     }
@@ -184,6 +194,16 @@ RunSetupThreadProc(
 
     if (GetSetupType() == 0)
         PostMessageW(WLSession->SASWindow, WL_WM_SETUP_DONE, 0, 0);
+    else if (InteractiveFirstBoot)
+    {
+IncompleteSetup:
+        /* Keep the pre-logon setup gate closed after cancellation or failure. */
+        if (MessageBoxW(NULL, L"First boot setup is incomplete. Select Retry to reopen setup, or Cancel to restart the computer.",
+                        L"OS Setup", MB_RETRYCANCEL | MB_ICONWARNING | MB_SETFOREGROUND) == IDRETRY)
+            goto RetrySetup;
+        if (!ExitWindowsEx(EWX_REBOOT, SHTDN_REASON_MAJOR_OPERATINGSYSTEM | SHTDN_REASON_MINOR_INSTALLATION))
+            goto RetrySetup;
+    }
 
     TRACE ("RunSetup() done\n");
 

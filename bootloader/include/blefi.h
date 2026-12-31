@@ -26,6 +26,12 @@ extern volatile BOOLEAN BootServicesExitedFlag;
 BOOLEAN
 FwBootScreenWrite(_In_ PCSTR Text);
 
+BOOLEAN
+FwBootSplashWrite(_In_ PCSTR Text);
+
+BOOLEAN
+FwBootSplashReset(VOID);
+
 EFI_HANDLE
 FwGetBootDeviceHandle(VOID);
 

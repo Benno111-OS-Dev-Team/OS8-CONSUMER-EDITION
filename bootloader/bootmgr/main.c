@@ -672,7 +672,7 @@ BmStartSelectedApplication(
 
     if (Startup->Profile != 0 && Startup->Profile != BM_PROFILE_SAFE_MODE &&
         Startup->Profile != BM_PROFILE_SAFE_MODE_NETWORK &&
-        Startup->Profile != BM_PROFILE_VERBOSE_BOOT && !FwDebugEnabled)
+        Startup->Profile != BM_PROFILE_VERBOSE_BOOT && Startup->Profile != BM_PROFILE_SETUP_MESSAGES && !FwDebugEnabled)
     {
         FwDebugEnable();
         FwDebugAnnounce("OS Boot Manager", TRUE);
@@ -748,6 +748,16 @@ BmStartEntry(
         FwDebugEnabled = FALSE;
     }
     FwBootProgressEnabled = Os8;
+    FwBootSplashEnabled = Os8 && !Verbose &&
+                          !(Startup->Profile >= 1 && Startup->Profile <= 3);
+    FwAdvancedSetupMessages = Startup->Profile == BM_PROFILE_SETUP_MESSAGES ||
+        (Entry->EditedOptions && OsSetupMessagesRequestedWide(Entry->EditedOptions, (ULONG)wcslen(Entry->EditedOptions)));
+    if (FwAdvancedSetupMessages && !Verbose)
+    {
+        FwDebugEnabled = FALSE;
+        FwDebugScreen = FALSE;
+    }
+    FwBootPercent = 0;
     if (Os8)
         FwBootStatus(Verbose ? "\fOS Boot Manager: verbose startup - leaving boot menu" :
                                "\fOS Boot Manager: preparing to load OS");
@@ -760,12 +770,15 @@ BmStartEntry(
     BmStartSelectedApplication(Entry, Startup);
 
     FwBootProgressEnabled = FALSE;
-    if (Verbose)
+    FwBootSplashEnabled = FALSE;
+    if (FwAdvancedSetupMessages || Verbose)
     {
-        FwVerboseBoot = FALSE;
         FwDebugScreen = PreviousScreen;
         FwDebugEnabled = PreviousDebug;
     }
+    FwAdvancedSetupMessages = FALSE;
+    if (Verbose)
+        FwVerboseBoot = FALSE;
     if (Graphical)
         GuiInitialize();
 }

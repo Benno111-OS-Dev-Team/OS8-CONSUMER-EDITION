@@ -125,6 +125,7 @@ else()
         net/uefinet_hw.c
         uefi/bootlog.c
         uefi/bootscreen.c
+        uefi/bootsplash.c
         uefi/platform.c
         uefi/serial.c
         uefi/uefi.c)
@@ -183,7 +184,15 @@ foreach(_asset font mono icons logo startup_logo)
                 ${CMAKE_CURRENT_BINARY_DIR}/bootui_${_asset}.c
                 ${CMAKE_CURRENT_BINARY_DIR}/bootui_${_asset}.h BIN bootui_${_asset}
         DEPENDS native-bin2c ${_asset_source})
-    list(APPEND BOOTGUI_SOURCE ${CMAKE_CURRENT_BINARY_DIR}/bootui_${_asset}.c)
+    if(_asset STREQUAL "startup_logo")
+        add_library(bootstartuplogo STATIC ${CMAKE_CURRENT_BINARY_DIR}/bootui_startup_logo.c)
+        add_custom_target(bootstartuplogo_header DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/bootui_startup_logo.h)
+        target_include_directories(bootlib PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+        target_link_libraries(bootlib bootstartuplogo)
+        add_dependencies(bootlib bootstartuplogo_header)
+    else()
+        list(APPEND BOOTGUI_SOURCE ${CMAKE_CURRENT_BINARY_DIR}/bootui_${_asset}.c)
+    endif()
 endforeach()
 
 if(ARCH STREQUAL "arm64")
@@ -198,7 +207,8 @@ add_library(bootgui
     gui/ftglue.c
     gui/guisupp.c)
 target_include_directories(bootgui PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
-target_link_libraries(bootgui setjmp freetype)
+target_link_libraries(bootgui setjmp freetype bootstartuplogo)
+add_dependencies(bootgui bootstartuplogo_header)
 add_dependencies(bootgui bugcodes asm xdk)
 
 add_library(bootwim
@@ -421,7 +431,8 @@ if(ARCH STREQUAL "amd64" OR ARCH STREQUAL "i386")
         gui/ftglue.c
         gui/guisupp.c)
     target_include_directories(bootguipcat PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
-    target_link_libraries(bootguipcat setjmp freetype bootlibpcat)
+    target_link_libraries(bootguipcat setjmp freetype bootlibpcat bootstartuplogo)
+    add_dependencies(bootguipcat bootstartuplogo_header)
     add_dependencies(bootguipcat bugcodes asm xdk)
 
     function(bootloader_pcat_application _target _base)

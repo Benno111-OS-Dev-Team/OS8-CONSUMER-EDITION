@@ -24,6 +24,7 @@ extern "C" {
 #define LOGONUI_CLOCK_MS        500
 #define LOGONUI_CONFIRM_MS      1600
 #define WM_LOGONUI_DONE         (WM_APP + 0x40)
+#define WM_LOGONUI_AUTO         (WM_APP + 0x41)
 #define LOGONUI_MAX_USERS       6
 #define LOGONUI_MAX_OPTIONS     4
 #define LOGONUI_TEXT            256
@@ -958,8 +959,14 @@ public:
             g_LockWindow = Window;
             ShowFields(TRUE);
         }
-        if (Pending)
-            PostMessageW(Window, WM_LOGONUI_DONE, 0, (LPARAM)Pending);
+        /* Paint the sign-in screen before submitting automatic credentials. */
+        if (Mode == LogonUiSignIn && Context->bAutoAdminLogon && Current == Page::SignIn)
+            PostMessageW(Window, WM_LOGONUI_AUTO, 0, 0);
+        else if (Mode == LogonUiSignIn && Current == Page::Legal)
+        {
+            Context->bAutoAdminLogon = FALSE;
+            Context->bAutoLogonAttempted = TRUE;
+        }
         return TRUE;
     }
 
@@ -1381,6 +1388,23 @@ public:
         if (Request)
             Request->Kind = Kind;
         return Request;
+    }
+
+    void BeginAutoLogon()
+    {
+        if (Busy || Current != Page::SignIn || !Context->bAutoAdminLogon ||
+            Context->bAutoLogonAttempted)
+            return;
+        Context->bAutoAdminLogon = FALSE;
+        Context->bAutoLogonAttempted = TRUE;
+        LogonJob *Request = NewJob(Job::Logon);
+        if (!Request)
+            return;
+        StringCchCopyW(Request->User, _countof(Request->User), Context->UserName);
+        StringCchCopyW(Request->Domain, _countof(Request->Domain), Context->DomainName);
+        StringCchCopyW(Request->Password, _countof(Request->Password), Context->Password);
+        SecureZeroMemory(Context->Password, sizeof(Context->Password));
+        BeginJob(Request);
     }
 
     void SubmitSignIn()
@@ -2351,6 +2375,10 @@ LogonUiDialogProc(HWND Dialog, UINT Message, WPARAM wParam, LPARAM lParam)
             SetWindowLongPtrW(Dialog, DWLP_MSGRESULT, TRUE);
             return TRUE;
 
+        case WM_LOGONUI_AUTO:
+            Screen->BeginAutoLogon();
+            return TRUE;
+
         case WM_PAINT:
             Screen->Paint();
             return TRUE;
@@ -2463,32 +2491,12 @@ NoLockScreen(VOID)
                         RRF_RT_REG_DWORD, NULL, &Value, &Size) == ERROR_SUCCESS && Value;
 }
 
-static BOOL
-HasLegalNotice(VOID)
-{
-    PCWSTR Names[] = {L"LegalNoticeCaption", L"LegalNoticeText"};
-    WCHAR Text[2];
-    DWORD Size;
-    LSTATUS Error;
-
-    for (PCWSTR Name : Names)
-    {
-        Size = sizeof(Text);
-        Error = RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon", Name,
-                             RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND, NULL, Text, &Size);
-        if ((Error != ERROR_SUCCESS && Error != ERROR_MORE_DATA) || Size <= sizeof(WCHAR))
-            return FALSE;
-    }
-    return TRUE;
-}
-
 extern "C" INT
 LogonUiRun(
     _Inout_ PGINA_CONTEXT pgContext,
     _In_ LOGONUI_MODE Mode)
 {
     LogonScreen *Screen;
-    LogonJob *Failed = NULL;
     INT Result;
 
     if ((Mode == LogonUiSignIn || Mode == LogonUiUnlock) && pgContext->nPendingAction)
@@ -2504,41 +2512,9 @@ LogonUiRun(
         return WLX_SAS_ACTION_NONE;
     }
 
-    if (Mode == LogonUiSignIn && pgContext->bAutoAdminLogon && !HasLegalNotice())
-    {
-        Failed = (LogonJob *)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(LogonJob));
-        if (Failed)
-        {
-            DWORD Length = _countof(Failed->Domain);
-
-            Failed->Kind = Job::Logon;
-            StringCchCopyW(Failed->User, _countof(Failed->User), pgContext->UserName);
-            StringCchCopyW(Failed->Domain, _countof(Failed->Domain), pgContext->DomainName);
-            StringCchCopyW(Failed->Password, _countof(Failed->Password), pgContext->Password);
-            if (!Failed->Domain[0])
-                GetComputerNameW(Failed->Domain, &Length);
-            RunLogon(pgContext, Failed);
-            pgContext->bAutoAdminLogon = FALSE;
-            if (NT_SUCCESS(Failed->Status))
-            {
-                SecureZeroMemory(Failed, sizeof(*Failed));
-                HeapFree(GetProcessHeap(), 0, Failed);
-                return WLX_SAS_ACTION_LOGON;
-            }
-        }
-    }
-
     Screen = new LogonScreen(pgContext, Mode);
     if (!Screen)
-    {
-        if (Failed)
-        {
-            SecureZeroMemory(Failed, sizeof(*Failed));
-            HeapFree(GetProcessHeap(), 0, Failed);
-        }
         return WLX_SAS_ACTION_NONE;
-    }
-    Screen->Pending = Failed;
     Result = pgContext->pWlxFuncs->WlxDialogBoxParam(pgContext->hWlx,
                                                      pgContext->hDllInstance,
                                                      MAKEINTRESOURCEW(IDD_LOGONUI),

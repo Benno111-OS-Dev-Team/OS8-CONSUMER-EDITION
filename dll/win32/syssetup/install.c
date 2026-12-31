@@ -1063,7 +1063,7 @@ Exit:
     return bResult;
 }
 
-static VOID
+VOID
 StartServiceAccountServices(VOID)
 {
     LPENUM_SERVICE_STATUS_PROCESSW pServices = NULL;

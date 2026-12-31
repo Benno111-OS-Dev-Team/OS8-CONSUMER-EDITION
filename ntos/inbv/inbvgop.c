@@ -205,19 +205,31 @@ InbvGopLogoBlit(ULONG Progress)
 
     if (S->Native)
     {
-        for (x = 0; x < Bar->Width; ++x)
-            S->Row[x] = x < Filled ? S->FillColor : S->TrackColor;
         for (y = 0; y < Bar->Height; ++y)
+        {
+            for (x = 0; x < Bar->Width; ++x)
+                S->Row[x] = InbvStartupRoundedPixel(Filled, Bar->Height, x, y) ? S->FillColor :
+                            InbvStartupRoundedPixel(Bar->Width, Bar->Height, x, y) ? S->TrackColor : 0;
             VidBufferToScreenBlt((PUCHAR)S->Row, Bar->X, Bar->Y + y,
                                  Bar->Width, 1, Bar->Width * sizeof(ULONG));
+        }
     }
     else
     {
-        VidSolidColorFill(Bar->X, Bar->Y, Bar->X + Bar->Width - 1,
-                          Bar->Y + Bar->Height - 1, BV_COLOR_DARK_GRAY);
-        if (Filled)
-            VidSolidColorFill(Bar->X, Bar->Y, Bar->X + Filled - 1,
-                              Bar->Y + Bar->Height - 1, BV_COLOR_WHITE);
+        for (y = 0; y < Bar->Height; ++y)
+        {
+            ULONG Left = 0, FillLeft = 0;
+            while (Left < Bar->Width && !InbvStartupRoundedPixel(Bar->Width, Bar->Height, Left, y))
+                ++Left;
+            if (Left < Bar->Width / 2)
+                VidSolidColorFill(Bar->X + Left, Bar->Y + y, Bar->X + Bar->Width - 1 - Left,
+                                  Bar->Y + y, BV_COLOR_DARK_GRAY);
+            while (FillLeft < Filled && !InbvStartupRoundedPixel(Filled, Bar->Height, FillLeft, y))
+                ++FillLeft;
+            if (FillLeft < Filled && FillLeft <= (Filled - 1) / 2)
+                VidSolidColorFill(Bar->X + FillLeft, Bar->Y + y, Bar->X + Filled - 1 - FillLeft,
+                                  Bar->Y + y, BV_COLOR_LIGHT_GRAY);
+        }
     }
     InbvReleaseLock();
     return TRUE;
@@ -267,7 +279,18 @@ InbvGopLogoSetup(
     S->Native = Native;
 
     if (!Native)
+    {
+        if (InbvQueryDisplayInfo(&DisplayInfo) && DisplayInfo.CharacterWidth &&
+            DisplayInfo.CharacterHeight && DisplayInfo.Width && DisplayInfo.Height)
+        {
+            g_Status.Width = DisplayInfo.Width;
+            g_Status.CharWidth = DisplayInfo.CharacterWidth;
+            g_Status.Height = DisplayInfo.CharacterHeight;
+            g_Status.Top = Bar->Y + Bar->Height + max(DisplayInfo.Height / 40, 2UL);
+            g_Status.Ready = g_Status.Top + g_Status.Height <= DisplayInfo.Height;
+        }
         return TRUE;
+    }
 
     if (!InbvGopQueryInfo(&FbInfo) || !InbvQueryDisplayInfo(&DisplayInfo) ||
         !Bar->Width || Bar->Width > MAXULONG / sizeof(ULONG))
@@ -287,10 +310,10 @@ InbvGopLogoSetup(
     BlueMax = InbvMaskMax(FbInfo.BlueMask >> BlueShift);
     S->TrackColor = InbvPackColor(FbInfo.RedMask, FbInfo.GreenMask, FbInfo.BlueMask,
                                  RedShift, GreenShift, BlueShift,
-                                 RedMax, GreenMax, BlueMax, 50, 58, 70);
+                                 RedMax, GreenMax, BlueMax, INBV_STARTUP_TRACK_GRAY, INBV_STARTUP_TRACK_GRAY, INBV_STARTUP_TRACK_GRAY);
     S->FillColor = InbvPackColor(FbInfo.RedMask, FbInfo.GreenMask, FbInfo.BlueMask,
                                 RedShift, GreenShift, BlueShift,
-                                RedMax, GreenMax, BlueMax, 104, 190, 255);
+                                RedMax, GreenMax, BlueMax, INBV_STARTUP_FILL_GRAY, INBV_STARTUP_FILL_GRAY, INBV_STARTUP_FILL_GRAY);
 
     if (DisplayInfo.PhysicalHeight && DisplayInfo.Height && DisplayInfo.Width &&
         DisplayInfo.CharacterWidth && DisplayInfo.CharacterHeight < DisplayInfo.Height)
@@ -300,7 +323,7 @@ InbvGopLogoSetup(
         g_Status.Width = DisplayInfo.Width;
         g_Status.CharWidth = DisplayInfo.CharacterWidth;
         g_Status.Height = DisplayInfo.CharacterHeight;
-        g_Status.Top = BarBottom + (DisplayInfo.Height - BarBottom) / 2;
+        g_Status.Top = BarBottom + max(DisplayInfo.Height / 40, 2UL);
         if (g_Status.Top + g_Status.Height <= DisplayInfo.Height)
         {
             g_Status.PixelTop = (ULONG)(((ULONGLONG)g_Status.Top * DisplayInfo.PhysicalHeight) /
@@ -969,6 +992,7 @@ InbvStartLegacyProgress(ULONG Width, ULONG Height, ULONG LogoBottom)
     Bar.Y = LogoBottom + max(Height / 25, 2UL);
     if (Bar.Y > Height || Bar.Height > Height - Bar.Y)
         return;
+    InbvInstallDisplayStringFilter(InbvGopDisplayFilter);
     InbvGopLogoStart(&Bar, FALSE);
 }
 
