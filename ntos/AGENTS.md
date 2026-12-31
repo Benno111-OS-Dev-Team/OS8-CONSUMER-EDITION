@@ -8,9 +8,10 @@ extension from this worktree on 2026-09-20.
 
 Do not seek, read, restore, or use the retired implementations as references,
 including copies in temporary storage or Git history. They are not a fallback.
-Implement missing behavior in NVS and validate it with host-native
-regression tests first. Keep public NT ABI compatibility without importing the
-old internal implementation.
+Implement missing behavior in NVS and follow the top-level lightweight validation
+policy. Prefer one focused host-native regression test when useful and available;
+leave broader coverage to CI. Keep public NT ABI compatibility without importing
+the old internal implementation.
 
 Do not spawn subagents, commit, or push unless the user explicitly asks.
 Do not add code comments, except the `TODO:` and `FIXME:` markers of the
