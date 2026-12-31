@@ -13,6 +13,7 @@ WineMono.x86
 Chrome.x64
 Firefox.x64
 Steam.x64
+Python.x64
 
 [Apps.arm64]
 GJI.x64
@@ -26,6 +27,7 @@ VCRedist.x86
 WineMono.arm64
 Chrome.arm64
 Firefox.arm64
+Python.arm64
 
 [Apps.riscv64]
 
@@ -36,6 +38,7 @@ VCRedist.x86
 WineMono.x86
 Chrome.x86
 Firefox.x86
+Python.x86
 
 [VCRedist.x64]
 DetectVCRuntime = x64
@@ -257,3 +260,36 @@ Signer = "Google LLC"
 Detect = "%16426%\Google\Google Japanese Input\GoogleIMEJaConverter.exe"
 Preselected = no
 Languages = 0411
+
+[Python.x64]
+Name = "Python 3.14 runtime (x64)"
+Url = "https://www.python.org/ftp/python/3.14.11/python-3.14.11-amd64.exe"
+File = "python-3.14.11-amd64.exe"
+Type = "exe"
+Space = 200
+Arguments = "/quiet InstallAllUsers=1 PrependPath=1 Include_pip=1 Include_test=0 Include_launcher=0 TargetDir=""%16422%\Python314"""
+Sha256 = "6151191bc5710e215e92edd214056313415330105e563c8028b78054539dabae"
+Detect = "%16422%\Python314\python.exe", "%16422%\Python314\python314.dll"
+Preselected = no
+
+[Python.arm64]
+Name = "Python 3.14 runtime (ARM64)"
+Url = "https://www.python.org/ftp/python/3.14.11/python-3.14.11-arm64.exe"
+File = "python-3.14.11-arm64.exe"
+Type = "exe"
+Space = 200
+Arguments = "/quiet InstallAllUsers=1 PrependPath=1 Include_pip=1 Include_test=0 Include_launcher=0 TargetDir=""%16422%\Python314"""
+Sha256 = "8cdefcf24ce2315a4c36d39a635fa89662d361abcf8a4f9409b45643d5e2742e"
+Detect = "%16422%\Python314\python.exe", "%16422%\Python314\python314.dll"
+Preselected = no
+
+[Python.x86]
+Name = "Python 3.14 runtime (x86)"
+Url = "https://www.python.org/ftp/python/3.14.11/python-3.14.11.exe"
+File = "python-3.14.11.exe"
+Type = "exe"
+Space = 200
+Arguments = "/quiet InstallAllUsers=1 PrependPath=1 Include_pip=1 Include_test=0 Include_launcher=0 TargetDir=""%16422%\Python314"""
+Sha256 = "b25337568e107d111c8129b66fb1fb2f264e45149dc4979da00c3212eb670577"
+Detect = "%16422%\Python314\python.exe", "%16422%\Python314\python314.dll"
+Preselected = no

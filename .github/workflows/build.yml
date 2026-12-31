@@ -24,6 +24,23 @@ permissions:
   actions: write
 
 jobs:
+  media-tool:
+    strategy:
+      matrix:
+        host: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.host }}
+    steps:
+    - uses: actions/checkout@v6
+    - name: Test USB media tool and runtime catalog
+      run: python -m unittest discover -s scripts -p test_os8_media.py -v
+    - name: Upload standalone media tool
+      if: matrix.host == 'ubuntu-24.04'
+      uses: actions/upload-artifact@v7
+      with:
+        name: OS8-media-tool
+        path: scripts/os8_media.py
+        if-no-files-found: error
+
   build-linux:
     strategy:
       matrix:

@@ -131,6 +131,8 @@ The quickest way to try OS is the preinstalled disk:
 
 In a virtual machine, attach the intact `.iso` file to the virtual CD/DVD drive and boot from it. On a PC, boot from media created from the ISO. Follow the instructions of **OS Setup**.
 
+Use the [OS USB media tool](docs/applications/usb-media-tool.md) on Windows, Linux or OS to write a supported hybrid ISO to a USB flash drive and verify the image.
+
 The preinstalled disk also carries OS Setup. Run `C:\<architecture>\libernt.exe`, for example `C:\arm64\libernt.exe`, to install OS on another disk from the running system.
 
 > [!CAUTION]
