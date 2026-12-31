@@ -61,6 +61,7 @@ if(NOT CMAKE_HOST_WIN32)
     target_compile_definitions(bootloader_serial_writer_mirror PRIVATE UEFI_MIRROR_FIRMWARE_SERIAL)
     add_test(NAME bootloader.serial_writer_mirror COMMAND bootloader_serial_writer_mirror mirror)
     add_test(NAME bootloader.serial_writer_direct COMMAND bootloader_serial_writer direct)
+    add_test(NAME bootloader.serial_writer_verbose COMMAND bootloader_serial_writer verbose)
     add_test(NAME bootloader.serial_writer_firmware COMMAND bootloader_serial_writer_mirror firmware)
     add_test(NAME bootloader.serial_writer_mixed COMMAND bootloader_serial_writer mixed)
     add_test(NAME bootloader.serial_writer_dual_firmware COMMAND bootloader_serial_writer_mirror dual-firmware)
@@ -69,7 +70,7 @@ if(NOT CMAKE_HOST_WIN32)
     set_tests_properties(bootloader.serial_writer_silent bootloader.serial_writer_dual_silent
         bootloader.serial_writer_direct bootloader.serial_writer_firmware
         bootloader.serial_writer_mixed bootloader.serial_writer_dual_firmware
-        bootloader.serial_writer_mirror PROPERTIES
+        bootloader.serial_writer_mirror bootloader.serial_writer_verbose PROPERTIES
         TIMEOUT 30 ENVIRONMENT ASAN_OPTIONS=detect_leaks=0)
 
     add_executable(bootloader_tegrafb t_tegrafb.c ${BOOTLOADER_TEST_ROOT}/bootloader/board/tegra/tegrafbcore.c)

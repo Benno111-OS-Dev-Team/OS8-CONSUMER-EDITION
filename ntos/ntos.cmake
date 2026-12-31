@@ -274,6 +274,7 @@ list(APPEND SOURCE
     ${REACTOS_SOURCE_DIR}/ntos/kd64/kdglobals.c
     ${REACTOS_SOURCE_DIR}/ntos/kd64/kdmemory.c
     ${REACTOS_SOURCE_DIR}/ntos/kd64/kdoutput.c
+    ${REACTOS_SOURCE_DIR}/ntos/kd64/kdverbose.c
     ${REACTOS_SOURCE_DIR}/ntos/kd64/kdport.c
     ${REACTOS_SOURCE_DIR}/ntos/kd64/kdregisters.c
     ${REACTOS_SOURCE_DIR}/ntos/kd64/kdstartup.c

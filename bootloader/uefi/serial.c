@@ -370,12 +370,48 @@ UefiSerialDisableFirmware(VOID)
     UefiSerialUseConsole = FALSE;
 }
 
+static
+VOID
+UefiDebugScreenPrint(
+    _In_ PCSTR Text)
+{
+    PCSTR Next;
+
+    if (!BootServicesExitedFlag && GlobalSystemTable && GlobalSystemTable->ConOut)
+    {
+        CHAR16 Wide[128];
+        ULONG Count = 0;
+
+        for (Next = Text; *Next; Next++)
+        {
+            if (*Next == '\n')
+                Wide[Count++] = L'\r';
+            Wide[Count++] = (UCHAR)*Next;
+            if (Count >= RTL_NUMBER_OF(Wide) - 2)
+            {
+                Wide[Count] = UNICODE_NULL;
+                GlobalSystemTable->ConOut->OutputString(GlobalSystemTable->ConOut, Wide);
+                Count = 0;
+            }
+        }
+        Wide[Count] = UNICODE_NULL;
+        if (Count)
+            GlobalSystemTable->ConOut->OutputString(GlobalSystemTable->ConOut, Wide);
+    }
+}
+
 VOID
 FwDebugPrint(
     _In_ PCSTR Text)
 {
     PCSTR Next;
     ULONG Port;
+
+    if (FwVerboseBoot)
+    {
+        UefiDebugScreenPrint(Text);
+        return;
+    }
 
     if (!FwDebugEnabled)
         return;
@@ -416,28 +452,8 @@ FwDebugPrint(
     UdpLogWrite(Text);
     BootLogWrite(Text);
 
-    if (FwDebugScreen && !UefiSerialConsoleWritten && !BootServicesExitedFlag && GlobalSystemTable &&
-        GlobalSystemTable->ConOut)
-    {
-        CHAR16 Wide[128];
-        ULONG Count = 0;
-
-        for (Next = Text; *Next; Next++)
-        {
-            if (*Next == '\n')
-                Wide[Count++] = L'\r';
-            Wide[Count++] = (UCHAR)*Next;
-            if (Count >= RTL_NUMBER_OF(Wide) - 2)
-            {
-                Wide[Count] = UNICODE_NULL;
-                GlobalSystemTable->ConOut->OutputString(GlobalSystemTable->ConOut, Wide);
-                Count = 0;
-            }
-        }
-        Wide[Count] = UNICODE_NULL;
-        if (Count)
-            GlobalSystemTable->ConOut->OutputString(GlobalSystemTable->ConOut, Wide);
-    }
+    if (FwDebugScreen && !UefiSerialConsoleWritten)
+        UefiDebugScreenPrint(Text);
 }
 
 static

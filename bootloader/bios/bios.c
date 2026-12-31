@@ -180,6 +180,12 @@ FwDebugPrint(
 {
     PCSTR Next;
 
+    if (FwVerboseBoot)
+    {
+        BiosConsoleWrite(Text, (ULONG)strlen(Text));
+        return;
+    }
+
     if (!FwDebugEnabled)
         return;
 

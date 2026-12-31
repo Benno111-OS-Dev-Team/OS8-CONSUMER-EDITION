@@ -106,7 +106,7 @@ RtlStringCchCopyA(
     return Result < 0 ? -1 : 0;
 }
 
-extern BOOLEAN FwDebugScreen;
+extern BOOLEAN FwDebugScreen, FwVerboseBoot;
 extern BOOLEAN FwDebugEnabled;
 
 BOOLEAN

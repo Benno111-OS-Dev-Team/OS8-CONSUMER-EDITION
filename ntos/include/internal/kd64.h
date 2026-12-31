@@ -520,6 +520,14 @@ NTAPI
 KdpTimeSlipWork(
     _In_ PVOID Context);
 
+/* Local, transport-independent startup diagnostics. */
+VOID NTAPI KdConfigureVerboseBoot(BOOLEAN Enabled);
+BOOLEAN NTAPI KdVerboseBootEnabled(VOID);
+BOOLEAN NTAPI KdStartVerboseBootDisplay(VOID);
+VOID NTAPI KdVerboseBootEnableDpc(VOID);
+VOID NTAPI KdVerboseBootNotify(VOID);
+VOID NTAPI KdStopVerboseBootDisplay(VOID);
+
 VOID
 NTAPI
 KdInitializeBootLog(

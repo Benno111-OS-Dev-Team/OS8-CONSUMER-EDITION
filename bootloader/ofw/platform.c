@@ -122,14 +122,14 @@ VOID
 FwDebugPrint(
     _In_ PCSTR Text)
 {
-    if (!FwDebugEnabled)
+    if (!FwDebugEnabled && !FwVerboseBoot)
         return;
 
     for (; *Text; Text++)
     {
         if (!OfwAvailable)
         {
-            if (FwLateDebugPutChar)
+            if (!FwVerboseBoot && FwLateDebugPutChar)
             {
                 if (*Text == '\n')
                     FwLateDebugPutChar('\r');

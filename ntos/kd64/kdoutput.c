@@ -145,6 +145,9 @@ KdpAppendToLog(
 
     if (Locked)
         KdpReleaseLock(&KdpPrintSpinLock, OldIrql);
+
+    /* The viewer reads the ring, so notify only after releasing its lock. */
+    KdVerboseBootNotify();
 }
 
 /*

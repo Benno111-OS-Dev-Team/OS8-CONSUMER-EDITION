@@ -6,6 +6,7 @@
  */
 
 #include "winload.h"
+#include <libernt/verboseboot.h>
 
 static const struct
 {
@@ -14,18 +15,19 @@ static const struct
 } StartupProfiles[] =
 {
     {NULL, NULL},
-    {"DEBUG DEBUGPORT=NET DEBUGPORT=COM1 DEBUGPORT=FILE DEBUGPORT=SCREEN LOCAL_BROADCAST=1 CRASH_RELAY=1", "/NODEBUG/DEBUGPORT=NET/DEBUGPORT=COM1/DEBUGPORT=FILE/DEBUGPORT=SCREEN/LOCAL_BROADCAST=/CRASH_RELAY="},
+    {"DEBUG DEBUGPORT=NET DEBUGPORT=COM1 DEBUGPORT=FILE DEBUGPORT=SCREEN LOCAL_BROADCAST=1 CRASH_RELAY=1", "/VERBOSEBOOT/NODEBUG/DEBUGPORT=NET/DEBUGPORT=COM1/DEBUGPORT=FILE/DEBUGPORT=SCREEN/LOCAL_BROADCAST=/CRASH_RELAY="},
 #ifdef REMOTE_ASSISTANCE
-    {"DEBUG DEBUGPORT=NET DEBUGPORT=COM1 DEBUGPORT=SCREEN", "/NODEBUG/DEBUGPORT=NET/DEBUGPORT=COM1/DEBUGPORT=SCREEN/LOCAL_BROADCAST=/CRASH_RELAY="},
+    {"DEBUG DEBUGPORT=NET DEBUGPORT=COM1 DEBUGPORT=SCREEN", "/VERBOSEBOOT/NODEBUG/DEBUGPORT=NET/DEBUGPORT=COM1/DEBUGPORT=SCREEN/LOCAL_BROADCAST=/CRASH_RELAY="},
 #else
     {NULL, NULL},
 #endif
-    {"DEBUG DEBUGPORT=NET DEBUGPORT=COM1 DEBUGPORT=FILE DEBUGPORT=SCREEN LOCAL_BROADCAST=1 SANPOLICY=OFFLINEALL", "/NODEBUG/DEBUGPORT=NET/DEBUGPORT=COM1/DEBUGPORT=FILE/DEBUGPORT=SCREEN/LOCAL_BROADCAST=/CRASH_RELAY=/SANPOLICY="},
+    {"DEBUG DEBUGPORT=NET DEBUGPORT=COM1 DEBUGPORT=FILE DEBUGPORT=SCREEN LOCAL_BROADCAST=1 SANPOLICY=OFFLINEALL", "/VERBOSEBOOT/NODEBUG/DEBUGPORT=NET/DEBUGPORT=COM1/DEBUGPORT=FILE/DEBUGPORT=SCREEN/LOCAL_BROADCAST=/CRASH_RELAY=/SANPOLICY="},
     {"SAFEBOOT:MINIMAL", "/SAFEBOOT:"},
-    {"SAFEBOOT:NETWORK", "/SAFEBOOT:"}
+    {"SAFEBOOT:NETWORK", "/SAFEBOOT:"},
+    {"VERBOSEBOOT BOOTLOG NODEBUG", "/VERBOSEBOOT/BOOTLOG/NODEBUG/DEBUG/DEBUG=/DEBUGPORT=/DEBUGGER=/CRASHDEBUG/BREAK/LOCAL_BROADCAST=/CRASH_RELAY=/NOGUIBOOT/SOS"}
 };
 
-C_ASSERT(RTL_NUMBER_OF(StartupProfiles) == BM_PROFILE_SAFE_MODE_NETWORK + 1);
+C_ASSERT(RTL_NUMBER_OF(StartupProfiles) == BM_PROFILE_VERBOSE_BOOT + 1);
 
 static
 BOOLEAN
@@ -36,6 +38,12 @@ StartupOptionMatches(
 {
     PCSTR Name, End;
     SIZE_T Length;
+
+    while (OptionLength != 0 && *Option == '/')
+    {
+        ++Option;
+        --OptionLength;
+    }
 
     for (Name = Remove; *Name == '/'; Name = End)
     {
@@ -59,7 +67,7 @@ StartupOptionMatches(
 }
 
 static
-VOID
+BOOLEAN
 StartupUpdateOptions(
     _Inout_updates_z_(Size) PSTR Options,
     _In_ SIZE_T Size,
@@ -72,11 +80,11 @@ StartupUpdateOptions(
 
     while (Remove && *Read)
     {
-        while (*Read == ' ')
+        while (*Read == ' ' || *Read == '\t')
             Read++;
 
         End = Read;
-        while (*End && *End != ' ')
+        while (*End && *End != ' ' && *End != '\t')
             End++;
 
         if (End != Read && !StartupOptionMatches(Read, End - Read, Remove))
@@ -96,30 +104,50 @@ StartupUpdateOptions(
 
     if (Add)
     {
-        if (Options[0] != ANSI_NULL)
+        SIZE_T Existing = strlen(Options);
+        SIZE_T Required = strlen(Add) + (Existing != 0);
+
+        /* Never boot a partially appended diagnostic profile. */
+        if (Existing >= Size || Required >= Size - Existing)
+            return FALSE;
+
+        if (Existing != 0)
             RtlStringCbCatA(Options, Size, " ");
 
         RtlStringCbCatA(Options, Size, Add);
     }
+
+    return TRUE;
 }
 
-VOID
+BOOLEAN
 AppendBootTimeOptions(
     _Inout_updates_z_(BootOptionsSize) PSTR BootOptions,
     _In_ SIZE_T BootOptionsSize,
     _In_ PBM_STARTUP Startup)
 {
     if (BootOptionsSize < sizeof(CHAR))
-        return;
+        return FALSE;
 
     if (Startup->Profile != 0 && Startup->Profile < RTL_NUMBER_OF(StartupProfiles))
     {
-        StartupUpdateOptions(BootOptions,
-                             BootOptionsSize,
-                             StartupProfiles[Startup->Profile].Options,
-                             StartupProfiles[Startup->Profile].Remove);
+        if (!StartupUpdateOptions(BootOptions,
+                                  BootOptionsSize,
+                                  StartupProfiles[Startup->Profile].Options,
+                                  StartupProfiles[Startup->Profile].Remove))
+            return FALSE;
+    }
+
+    if (Startup->Profile != BM_PROFILE_VERBOSE_BOOT && OsVerboseBootRequested(BootOptions))
+    {
+        if (!StartupUpdateOptions(BootOptions, BootOptionsSize,
+                                  StartupProfiles[BM_PROFILE_VERBOSE_BOOT].Options,
+                                  StartupProfiles[BM_PROFILE_VERBOSE_BOOT].Remove))
+            return FALSE;
     }
 
     if (Startup->LastStartFailed)
-        StartupUpdateOptions(BootOptions, BootOptionsSize, "LASTSTARTFAILED", "/LASTSTARTFAILED");
+        return StartupUpdateOptions(BootOptions, BootOptionsSize, "LASTSTARTFAILED", "/LASTSTARTFAILED");
+
+    return TRUE;
 }

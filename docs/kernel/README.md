@@ -8,3 +8,4 @@ How the scheduler, the waits and the debugger of the LiberNT kernel work togethe
 - [SMP checks](smp-checks.md)
 - [Processors in the debugger](debugger-processors.md)
 - [OS 8 virtual display support](virtual-display.md)
+- [Verbose startup](verbose-startup.md)

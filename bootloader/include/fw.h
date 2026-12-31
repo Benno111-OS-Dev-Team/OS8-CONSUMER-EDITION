@@ -35,6 +35,7 @@ FwFree(
     _In_ PVOID Memory);
 
 extern BOOLEAN FwDebugScreen;
+extern BOOLEAN FwVerboseBoot;
 
 VOID
 FwPrint(

@@ -10,13 +10,13 @@
 #undef printf
 int printf(const char *, ...);
 
-BOOLEAN FwDebugEnabled, FwDebugScreen;
+BOOLEAN FwDebugEnabled, FwDebugScreen, FwVerboseBoot;
 PCM_FRAMEBUF_DEVICE_DATA FrameBufferData;
 
 VOID FwPrepareNetworkAdapters(VOID) { }
 VOID FwDebugPrint(PCSTR Text) { }
 VOID FwPrint(PCWSTR Format, ...) { }
-VOID AppendBootTimeOptions(PSTR Options, SIZE_T Size, PBM_STARTUP Startup) { }
+BOOLEAN AppendBootTimeOptions(PSTR Options, SIZE_T Size, PBM_STARTUP Startup) { return TRUE; }
 PCWSTR FwGetLoadOptions(PULONG Chars) { *Chars = 0; return NULL; }
 PVOID BcdReadStoreFile(PVOID Device, PCWSTR Path, PULONG Size) { return NULL; }
 BOOLEAN BcdOpenStore(PVOID Base, ULONG Size) { return FALSE; }

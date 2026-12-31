@@ -7,6 +7,7 @@
 
 #include "winload.h"
 #include <libernt/kdboot.h>
+#include <libernt/verboseboot.h>
 
 #define OSL_STACK_SIZE    0x40000
 #define OSL_MAX_ENTRIES   16
@@ -96,6 +97,45 @@ OslParseStartup(
 
     for (i = 0; i < Chars && Text[i] >= L'0' && Text[i] <= L'9'; i++)
         OslStartup.Profile = OslStartup.Profile * 10 + (Text[i] - L'0');
+}
+
+static
+VOID
+OslEnableVerboseBoot(VOID)
+{
+    if (FwVerboseBoot) return;
+    FwVerboseBoot = TRUE;
+    FwDebugScreen = TRUE;
+    FwDebugEnabled = FALSE;
+    FwDebugPrint("\nOS Loader: verbose startup (local screen)\n");
+}
+
+static
+VOID
+OslCheckEarlyStartup(VOID)
+{
+    PCWSTR Options;
+    ULONG Chars, Start, i;
+
+    Options = FwGetLoadOptions(&Chars);
+    for (i = 0; Options && i < Chars && Options[i];)
+    {
+        while (i < Chars && Options[i] == L' ') ++i;
+        Start = i;
+        while (i < Chars && Options[i] && Options[i] != L' ') ++i;
+        if (i - Start >= RTL_NUMBER_OF(BM_LOAD_OPTIONS_PREFIX) - 1 &&
+            !_wcsnicmp(&Options[Start], BM_LOAD_OPTIONS_PREFIX, RTL_NUMBER_OF(BM_LOAD_OPTIONS_PREFIX) - 1))
+            break;
+        if (i - Start > OSL_STARTUP_PREFIX_CHARS &&
+            !_wcsnicmp(&Options[Start], BM_STARTUP_OPTION, OSL_STARTUP_PREFIX_CHARS))
+        {
+            OslParseStartup(&Options[Start + OSL_STARTUP_PREFIX_CHARS],
+                            i - Start - OSL_STARTUP_PREFIX_CHARS);
+            if (OslStartup.Profile == BM_PROFILE_VERBOSE_BOOT)
+                OslEnableVerboseBoot();
+        }
+        if (Start == i) break;
+    }
 }
 
 static
@@ -459,7 +499,13 @@ OslMain(VOID)
         return;
     }
 
-    AppendBootTimeOptions(Options, sizeof(Options), &OslStartup);
+    if (!AppendBootTimeOptions(Options, sizeof(Options), &OslStartup))
+    {
+        FwPrint(L"The boot options are too long for the selected startup profile.\r\n");
+        return;
+    }
+    if (OsVerboseBootRequested(Options))
+        OslEnableVerboseBoot();
     Debugger = KdBootDebugger(Options);
 #ifndef OSL_HAS_LIBERNT_DEBUGGER
     if (Debugger == KdBootLibernt)
@@ -485,13 +531,13 @@ OslMain(VOID)
         FwDebugEnable();
         FwDebugAnnounce("OS Loader", FALSE);
     }
-    FwDebugScreen = OslHasDebugPort(Options, "SCREEN");
+    FwDebugScreen = FwVerboseBoot || OslHasDebugPort(Options, "SCREEN");
 
     Length = strlen(SystemRoot);
     if (Length == 0 || SystemRoot[Length - 1] != '\\')
         RtlStringCbCatA(SystemRoot, sizeof(SystemRoot), "\\");
 
-    OslTrace("OS loader: system root %s, options %s", SystemRoot, Debugger == KdBootWinDbgNet ? "(KDNET)" : Options);
+    OslTrace("OS loader: system root %s, options %s", SystemRoot, FwVerboseBoot ? "(hidden)" : Debugger == KdBootWinDbgNet ? "(KDNET)" : Options);
 
     FwPrepareNetworkAdapters();
 
@@ -646,7 +692,7 @@ OslMain(VOID)
              LoaderBlock->ArcHalDeviceName ? (PCSTR)VaToPa(LoaderBlock->ArcHalDeviceName) : "(none)");
     OslTrace("OS loader: nt path %s, options %s",
              LoaderBlock->NtBootPathName ? (PCSTR)VaToPa(LoaderBlock->NtBootPathName) : "(none)",
-             Debugger == KdBootWinDbgNet ? "(KDNET)" :
+             FwVerboseBoot ? "(hidden)" : Debugger == KdBootWinDbgNet ? "(KDNET)" :
              LoaderBlock->LoadOptions ? (PCSTR)VaToPa(LoaderBlock->LoadOptions) : "(none)");
     OslTrace("OS loader: entry %p, loader block %p, arc disks %p, registry %lu bytes at %p",
              Kernel->EntryPoint,
@@ -671,6 +717,7 @@ BlMain(VOID)
 {
     PUCHAR Stack;
 
+    OslCheckEarlyStartup();
     FwDebugAnnounce("OS Loader", FALSE);
     OslTrace("OS loader: describing the platform");
     OslArchInitialize();

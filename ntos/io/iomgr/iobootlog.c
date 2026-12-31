@@ -110,6 +110,9 @@ IopBootLog(
     ANSI_STRING AnsiName;
     PCSTR FileName;
 
+    if (KdVerboseBootEnabled())
+        DbgPrint("%s driver %wZ\n", Success ? "Loaded" : "Did not load", DriverName);
+
     if (!LogDriver && !DisplayDriver) return;
 
     if (!NT_SUCCESS(RtlUnicodeStringToAnsiString(&AnsiName, DriverName, TRUE))) return;

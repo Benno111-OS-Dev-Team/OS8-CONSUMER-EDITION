@@ -365,6 +365,7 @@ InbvSetDisplayOwnership(
     }
 
     InbvDisplayState = INBV_DISPLAY_STATE_LOST;
+    KdStopVerboseBootDisplay();
     InbvResetDisplayPending = FALSE;
 }
 
@@ -534,6 +535,11 @@ InbvDisplayString(
     if (!InbvCanDraw()) return FALSE;
 
     InbvAcquireLock();
+    if (!InbvCanDraw())
+    {
+        InbvReleaseLock();
+        return FALSE;
+    }
     InbvApplyPendingReset();
     VidDisplayString(String);
     InbvReleaseLock();

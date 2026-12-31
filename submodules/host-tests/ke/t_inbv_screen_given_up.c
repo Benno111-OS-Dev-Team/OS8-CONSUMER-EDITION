@@ -8,6 +8,8 @@
 #include "ntos/inbv/display.c"
 #include "ntos/ex/excallback.c"
 #include <hostrt.h>
+
+VOID NTAPI KdStopVerboseBootDisplay(VOID) { }
 #include <drivers/bootvid/screenowner.h>
 
 NTSTATUS NTAPI InbvGiveUpScreenMemory(ULONG64 Address, ULONG64 Length) __attribute__((weak));

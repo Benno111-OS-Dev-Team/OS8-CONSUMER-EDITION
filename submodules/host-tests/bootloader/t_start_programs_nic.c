@@ -14,12 +14,12 @@ static int Prepared, Opened, PreparedBeforeDisk;
 static BM_ENTRY Selected;
 static const WCHAR *StartOptions;
 
-BOOLEAN FwDebugEnabled = TRUE, FwDebugScreen;
+BOOLEAN FwDebugEnabled = TRUE, FwDebugScreen, FwVerboseBoot;
 
 VOID FwPrepareNetworkAdapters(VOID) { Prepared++; }
 VOID FwDebugPrint(PCSTR Text) { }
 VOID FwPrint(PCWSTR Format, ...) { }
-VOID AppendBootTimeOptions(PSTR Options, SIZE_T Size, PBM_STARTUP Startup) { }
+BOOLEAN AppendBootTimeOptions(PSTR Options, SIZE_T Size, PBM_STARTUP Startup) { return TRUE; }
 PCWSTR FwGetLoadOptions(PULONG Chars) { *Chars = 0; return NULL; }
 PVOID BcdReadStoreFile(PVOID Device, PCWSTR Path, PULONG Size) { *Size = 1; return &Selected; }
 BOOLEAN BcdOpenStore(PVOID Base, ULONG Size) { return TRUE; }

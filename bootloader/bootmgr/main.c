@@ -664,7 +664,8 @@ BmStartSelectedApplication(
     EntryStartup = Startup;
 
     if (Startup->Profile != 0 && Startup->Profile != BM_PROFILE_SAFE_MODE &&
-        Startup->Profile != BM_PROFILE_SAFE_MODE_NETWORK && !FwDebugEnabled)
+        Startup->Profile != BM_PROFILE_SAFE_MODE_NETWORK &&
+        Startup->Profile != BM_PROFILE_VERBOSE_BOOT && !FwDebugEnabled)
     {
         FwDebugEnable();
         FwDebugAnnounce("OS Boot Manager", TRUE);
@@ -724,13 +725,31 @@ BmStartEntry(
     _In_ PBM_STARTUP Startup)
 {
     BOOLEAN Os8 = !Entry->FirmwareDevice && _wcsicmp(Entry->Id, BM_LIBERNT_ENTRY) == 0;
+    BOOLEAN Verbose = Os8 && Startup->Profile == BM_PROFILE_VERBOSE_BOOT;
+    BOOLEAN PreviousDebug = FwDebugEnabled;
+    BOOLEAN PreviousScreen = FwDebugScreen;
 
-    if (Os8)
+    if (Os8 && !Verbose)
         BootUiShowStartupLogo(0, "Starting OS");
     FbGuiVtbl.UnInitialize();
-    if (!Os8)
+    if (Verbose)
+    {
+        FwVerboseBoot = TRUE;
+        FwDebugScreen = TRUE;
+        FwDebugEnabled = FALSE;
+        FwDebugPrint("\nOS Boot Manager: verbose startup, loading OS...\n");
+    }
+    else if (!Os8)
         GuiShowFirmwareLogo();
+
     BmStartSelectedApplication(Entry, Startup);
+
+    if (Verbose)
+    {
+        FwVerboseBoot = FALSE;
+        FwDebugScreen = PreviousScreen;
+        FwDebugEnabled = PreviousDebug;
+    }
     GuiInitialize();
 }
 

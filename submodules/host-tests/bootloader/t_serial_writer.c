@@ -19,6 +19,21 @@ static SIZE_T DirectLength;
 static ULONG FirmwareWriteCalls;
 static UCHAR FirmwareBytes[RECORD_CAPACITY];
 static SIZE_T FirmwareLength;
+static ULONG UdpWrites, LogWrites;
+static CHAR16 ScreenText[RECORD_CAPACITY];
+static SIZE_T ScreenLength;
+
+static EFI_STATUS EFIAPI
+MockOutputString(EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL* This, CHAR16* Text)
+{
+    (VOID)This;
+    for (; *Text && ScreenLength + 1 < RECORD_CAPACITY; ++Text)
+        ScreenText[ScreenLength++] = *Text;
+    ScreenText[ScreenLength] = 0;
+    return EFI_SUCCESS;
+}
+
+static EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL Screen = { .OutputString = MockOutputString };
 
 static EFI_GUID SerialIoGuid = EFI_SERIAL_IO_PROTOCOL_GUID;
 static EFI_GUID DevicePathGuid = EFI_DEVICE_PATH_PROTOCOL_GUID;
@@ -255,7 +270,7 @@ static EFI_SYSTEM_TABLE SystemTable =
 EFI_HANDLE GlobalImageHandle;
 EFI_SYSTEM_TABLE* GlobalSystemTable = &SystemTable;
 volatile BOOLEAN BootServicesExitedFlag;
-BOOLEAN FwDebugScreen;
+BOOLEAN FwDebugScreen, FwVerboseBoot;
 BOOLEAN FwDebugEnabled = TRUE;
 
 ULONG
@@ -269,6 +284,7 @@ UdpLogWrite(
     _In_ PCSTR Text)
 {
     (VOID)Text;
+    UdpWrites++;
 }
 
 VOID
@@ -283,6 +299,7 @@ BootLogWrite(
     _In_ PCSTR Text)
 {
     (VOID)Text;
+    LogWrites++;
 }
 
 static int
@@ -348,6 +365,24 @@ main(
 
     if (argc != 2)
         return 2;
+
+    if (strcmp(argv[1], "verbose") == 0)
+    {
+        static const CHAR16 ExpectedScreen[] = {'A', '\r', '\n', 'B', 0};
+        GlobalSystemTable->ConOut = &Screen;
+        FwVerboseBoot = TRUE;
+        FwDebugEnabled = FALSE;
+        FwDebugPrint("A\nB");
+        if (ScreenLength != 4 || memcmp(ScreenText, ExpectedScreen, sizeof(ExpectedScreen)) ||
+            CpInitializeCalls || CpPutByteCalls || FirmwareWriteCalls || UdpWrites || LogWrites)
+            return 1;
+        BootServicesExitedFlag = TRUE;
+        FwDebugPrint("must not access firmware");
+        if (ScreenLength != 4)
+            return 1;
+        printf("verbose output stayed on the local firmware console\n");
+        return 0;
+    }
 
     BOOLEAN Mirror = strcmp(argv[1], "mirror") == 0;
     BOOLEAN Silent = strcmp(argv[1], "silent") == 0 || strcmp(argv[1], "dual-silent") == 0;

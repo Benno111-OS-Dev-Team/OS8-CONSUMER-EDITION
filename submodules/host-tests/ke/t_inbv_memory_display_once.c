@@ -8,6 +8,8 @@
 #include "ntos/inbv/display.c"
 #include <hostrt.h>
 
+VOID NTAPI KdStopVerboseBootDisplay(VOID) { }
+
 static ULONG VideoStarts;
 static BOOLEAN StartAgainInside;
 static NTSTATUS InsideStatus;

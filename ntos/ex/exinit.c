@@ -1117,6 +1117,8 @@ ExpStartBootDisplay(
 {
     PCSTR Options = LoaderBlock->LoadOptions;
 
+    if (KdStartVerboseBootDisplay()) return;
+
     if (!InbvIsBootDriverInstalled()) return;
 
     if (ExpFindLoadOption(Options, "NOGUIBOOT") != NULL)
@@ -1157,6 +1159,7 @@ Phase1InitializationDiscard(
 
     KeQuerySystemTime(&BootTime);
 
+    if (KdVerboseBootEnabled()) DbgPrint("OS startup: Initializing hardware abstraction layer\n");
     if (!HalInitSystem(1, LoaderBlock))
     {
         KeBugCheck(HAL1_INITIALIZATION_FAILED);
@@ -1168,11 +1171,13 @@ Phase1InitializationDiscard(
     InbvDriverInitialize(LoaderBlock, 0);
     ExpStartBootDisplay(LoaderBlock);
 
+    if (KdVerboseBootEnabled()) DbgPrint("OS startup: Initializing power manager\n");
     if (!PoInitSystem(1))
     {
         KeBugCheck(PHASE1_INITIALIZATION_FAILED);
     }
 
+    if (KdVerboseBootEnabled()) DbgPrint("OS startup: Starting all processors\n");
     KeStartAllProcessors();
     KiCompleteProcessorNumbering();
 #ifdef KERNEL_KCSAN
@@ -1193,23 +1198,28 @@ Phase1InitializationDiscard(
      * everything below: a name is looked up from the root, and until this
      * returns there is no root to look up from.
      */
+    if (KdVerboseBootEnabled()) DbgPrint("OS startup: Initializing object manager\n");
     if (!ObInitSystem())
     {
         KeBugCheck(OBJECT1_INITIALIZATION_FAILED);
     }
 
+    if (KdVerboseBootEnabled()) DbgPrint("OS startup: Initializing executive\n");
     if (!ExInitSystem())
     {
         KeBugCheck(PHASE1_INITIALIZATION_FAILED);
     }
 
+    if (KdVerboseBootEnabled()) DbgPrint("OS startup: Initializing scheduler and timers\n");
     if (!KeInitSystem())
     {
         KeBugCheck(PHASE1_INITIALIZATION_FAILED);
     }
 
     KdInitSystem(1, LoaderBlock);
+    KdVerboseBootEnableDpc();
 
+    if (KdVerboseBootEnabled()) DbgPrint("OS startup: Initializing security subsystem\n");
     if (!SeInitSystem())
     {
         KeBugCheck(SECURITY1_INITIALIZATION_FAILED);
@@ -1220,11 +1230,13 @@ Phase1InitializationDiscard(
      * moves its own registers to kernel addresses there and the architecture
      * hook above retires the early mappings it was using until then.
      */
+    if (KdVerboseBootEnabled()) DbgPrint("OS startup: Initializing virtual memory\n");
     if (!MmInitSystem(1, LoaderBlock))
     {
         KeBugCheck(PHASE1_INITIALIZATION_FAILED);
     }
 
+    if (KdVerboseBootEnabled()) DbgPrint("OS startup: Initializing process manager\n");
     if (!PsInitSystem(LoaderBlock))
     {
         KeBugCheck(PROCESS1_INITIALIZATION_FAILED);
@@ -1249,6 +1261,7 @@ Phase1InitializationDiscard(
         KeBugCheck(PHASE1_INITIALIZATION_FAILED);
     }
 
+    if (KdVerboseBootEnabled()) DbgPrint("OS startup: Initializing registry\n");
     if (!CmInitSystem1())
     {
         KeBugCheck(CONFIG_INITIALIZATION_FAILED);
@@ -1294,6 +1307,7 @@ Phase1InitializationDiscard(
 
     KseInitialize();
 
+    if (KdVerboseBootEnabled()) DbgPrint("OS startup: Initializing I/O and boot drivers\n");
     if (!IoInitSystem(LoaderBlock))
     {
         KeBugCheck(IO1_INITIALIZATION_FAILED);
@@ -1314,11 +1328,13 @@ Phase1InitializationDiscard(
         KeBugCheck(PROCESS1_INITIALIZATION_FAILED);
     }
 
+    if (KdVerboseBootEnabled()) DbgPrint("OS startup: Launching initial system process\n");
     ExpLoadInitialProcess(&ProcessInformation);
 
     /* The first process is created with its thread held; it starts here */
     ZwResumeThread(ProcessInformation.ThreadHandle, NULL);
 
+    if (KdVerboseBootEnabled()) DbgPrint("OS startup: Kernel startup finished; waiting for graphics handoff\n");
     FinalizeBootLogo();
 
     if (!PoInitSystem(3))

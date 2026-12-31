@@ -9,6 +9,8 @@
 #include "ntos/kd/kdscreen.c"
 #include <hostrt.h>
 
+VOID NTAPI KdStopVerboseBootDisplay(VOID) { }
+
 #define CELL_WIDTH 8
 #define CELL_HEIGHT 16
 

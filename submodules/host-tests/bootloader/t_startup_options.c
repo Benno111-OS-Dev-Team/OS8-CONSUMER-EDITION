@@ -44,7 +44,7 @@ static void Choose(ULONG Profile, PCSTR Stored)
     RtlZeroMemory(&Startup, sizeof(Startup));
     Startup.Profile = Profile;
     strcpy(Options, Stored);
-    AppendBootTimeOptions(Options, sizeof(Options), &Startup);
+    CHECK(AppendBootTimeOptions(Options, sizeof(Options), &Startup));
 }
 
 int main(void)
@@ -64,6 +64,12 @@ int main(void)
         Choose(0, Stored[i]);
         CHECK(!strcmp(Options, Stored[i]));
 
+        Choose(BM_PROFILE_VERBOSE_BOOT, Stored[i]);
+        CHECK(Count("VERBOSEBOOT") == 1 && Count("BOOTLOG") == 1 && Count("NODEBUG") == 1);
+        CHECK(!Count("DEBUG") && !Count("DEBUGPORT="));
+        CHECK(!Count("LOCAL_BROADCAST=") && !Count("local_broadcast="));
+        CHECK(!Count("CRASH_RELAY=") && !Count("crash_relay="));
+
         Choose(BM_PROFILE_DEBUGGING, Stored[i]);
         CHECK(Count("DEBUGPORT=NET") == 1);
         CHECK(Count("LOCAL_BROADCAST=1") == 1 && Count("LOCAL_BROADCAST=") == 1);
@@ -81,6 +87,26 @@ int main(void)
         CHECK(!Count("CRASH_RELAY=") && !Count("crash_relay="));
         CHECK(!i || Count("KDWATCHDOG=0") == 1);
 #endif
+    }
+
+    Choose(0, "/verboseboot\tDEBUGPORT=NET DEBUG CRASHDEBUG BREAK SOS NOGUIBOOT DEBUGGER=WINDBG SAFEBOOT:MINIMAL");
+    CHECK(Count("VERBOSEBOOT") == 1 && Count("NODEBUG") == 1 && Count("BOOTLOG") == 1);
+    CHECK(!Count("DEBUGPORT=") && !Count("DEBUGGER=") && !Count("CRASHDEBUG") && !Count("BREAK"));
+    CHECK(!Count("SOS") && !Count("NOGUIBOOT") && Count("SAFEBOOT:MINIMAL") == 1);
+    Choose(0, "NOTVERBOSEBOOT VERBOSEBOOT=0");
+    CHECK(!OsVerboseBootRequested(Options) && !strcmp(Options, "NOTVERBOSEBOOT VERBOSEBOOT=0"));
+    Choose(BM_PROFILE_DEBUGGING, "/verboseboot BOOTLOG NODEBUG");
+    CHECK(!OsVerboseBootRequested(Options) && Count("DEBUG") == 1);
+    {
+        BM_STARTUP Startup = {0};
+        Startup.Profile = BM_PROFILE_VERBOSE_BOOT;
+        Startup.LastStartFailed = TRUE;
+        strcpy(Options, "BOOTLOG NODEBUG VERBOSEBOOT");
+        CHECK(AppendBootTimeOptions(Options, sizeof(Options), &Startup));
+        CHECK(Count("LASTSTARTFAILED") == 1 && Count("VERBOSEBOOT") == 1 && Count("BOOTLOG") == 1);
+        strcpy(Options, "unchanged");
+        CHECK(!AppendBootTimeOptions(Options, 16, &Startup));
+        CHECK(!strcmp(Options, "unchanged"));
     }
 
     printf("%u checks, %u failures\n", Checks, Failures);

@@ -8,6 +8,8 @@
 #include "ntos/inbv/display.c"
 #include <hostrt.h>
 
+VOID NTAPI KdStopVerboseBootDisplay(VOID) { }
+
 static int Step, LogoStopStep, StatusClearStep, CaptureStep, Captures, CaptureState = -1, LockedAtFinish;
 
 VOID NTAPI InbvGopLogoStop(VOID)

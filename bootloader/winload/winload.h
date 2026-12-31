@@ -145,7 +145,7 @@ OslLoadDriverDatabase(
     _In_ PDK_DEVICE Device,
     _In_ PCSTR SystemRoot);
 
-VOID
+BOOLEAN
 AppendBootTimeOptions(
     _Inout_updates_z_(BootOptionsSize) PSTR BootOptions,
     _In_ SIZE_T BootOptionsSize,

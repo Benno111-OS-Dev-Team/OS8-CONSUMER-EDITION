@@ -6,6 +6,7 @@
  */
 
 #include <ntoskrnl.h>
+#include <libernt/verboseboot.h>
 #include <mm/include/miarch.h>
 #include "kdpriv.h"
 #include "../kd/kd.h"
@@ -92,6 +93,8 @@ KdpReadBootOptions(
     if (LoaderBlock != NULL)
         Options = LoaderBlock->LoadOptions;
 
+    KdConfigureVerboseBoot(OsVerboseBootRequested(Options));
+
     /* Nothing asked for means no debugger at all, and no port held open */
     if (Options == NULL)
     {
@@ -100,7 +103,7 @@ KdpReadBootOptions(
         return;
     }
 
-    if (KdpBootOptionPresent(Options, "NODEBUG"))
+    if (KdVerboseBootEnabled() || KdpBootOptionPresent(Options, "NODEBUG"))
     {
         KdPitchDebugger = TRUE;
         KdDebuggerEnabled = FALSE;
@@ -135,7 +138,7 @@ KdpReadBootOptions(
         KdpPrintDeferred = TRUE;
 
     /* Stop as soon as the host has symbols for the first module it loads */
-    if (KdpBootOptionPresent(Options, "BREAK"))
+    if (!KdVerboseBootEnabled() && KdpBootOptionPresent(Options, "BREAK"))
         KdBreakAfterSymbolLoad = TRUE;
 
     /* Leave user-mode exceptions to whoever is debugging that process */

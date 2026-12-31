@@ -127,6 +127,7 @@ CHECK_PAGED_CODE_RTL(
 #endif
 
 BOOLEAN FwDebugScreen;
+BOOLEAN FwVerboseBoot;
 BOOLEAN FwDebugEnabled = DBG;
 
 ULONG

@@ -55,6 +55,9 @@ KdpFilterAllows(
     ULONG Mask = KdpLevelToMask(Level);
     PULONG ComponentMask = KdpComponentMask(ComponentId);
 
+    if (KdVerboseBootEnabled())
+        return TRUE;
+
     if ((Kd_WIN2000_Mask & Mask) != 0)
         return TRUE;
 
