@@ -7,7 +7,6 @@
 #include "precomp.h"
 #include <fmifs/fmifs.h>
 #include <csprng.h>
-#include <ntdddisk.h>
 #include <winioctl.h>
 #include "ext4format.h"
 
