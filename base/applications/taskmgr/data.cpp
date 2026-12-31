@@ -2828,22 +2828,27 @@ static BOOL CALLBACK EnumWndProc(HWND hwnd, LPARAM lp)
     GetWindowThreadProcessId(hwnd, &pid);
     if (!pid) return TRUE;
 
-    WCHAR title[128] = L"";
-    GetWindowTextW(hwnd, title, _countof(title));
-
-    /* keep the first titled window per process; else remember untitled */
+    /* Keep the first titled window per process. Once found, later
+       windows cannot change the result, so avoid querying their titles. */
     for (int i = 0; i < s_wnds.n; i++)
     {
         if (s_wnds[i].pid == pid)
         {
-            if (!s_wnds[i].title[0] && title[0])
+            if (!s_wnds[i].title[0])
             {
-                s_wnds[i].hwnd = hwnd;
-                StringCchCopyW(s_wnds[i].title, 128, title);
+                WCHAR title[128] = L"";
+                GetWindowTextW(hwnd, title, _countof(title));
+                if (title[0])
+                {
+                    s_wnds[i].hwnd = hwnd;
+                    StringCchCopyW(s_wnds[i].title, 128, title);
+                }
             }
             return TRUE;
         }
     }
+    WCHAR title[128] = L"";
+    GetWindowTextW(hwnd, title, _countof(title));
     WndEntry* e = s_wnds.Add();
     if (e)
     {
