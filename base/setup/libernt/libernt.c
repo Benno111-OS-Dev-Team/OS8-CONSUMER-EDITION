@@ -19,6 +19,7 @@
 
 #include "resource.h"
 #include "host.h"
+#include "ext4_policy.h"
 
 #define NDEBUG
 #include <debug.h>
@@ -201,6 +202,17 @@ FsVolCallback(
 
             if (!VolCreate || !*VolCreate->FileSystemName)
                 return FSVOL_SKIP;
+
+            if (_wcsicmp(VolCreate->FileSystemName, L"EXT4") == 0 &&
+                !Ext4FormatPlanAllowed(FmtInfo->Volume->New,
+                                       SystemPartition && FmtInfo->Volume == SystemVolume,
+                                       InstallPartition && FmtInfo->Volume == InstallVolume,
+                                       SetupData.bUpgrade))
+            {
+                SetupMessage(GetParent(UiContext.hwndDlg), TD_ERROR_ICON, TDCBF_OK_BUTTON, IDOK,
+                             MAKEINTRESOURCEW(IDS_INSTALL_FAILED), MAKEINTRESOURCEW(IDS_DISK_EXT4_DATA_ONLY));
+                return FSVOL_ABORT;
+            }
 
             if (FmtInfo->Volume->Info.DriveLetter)
             {

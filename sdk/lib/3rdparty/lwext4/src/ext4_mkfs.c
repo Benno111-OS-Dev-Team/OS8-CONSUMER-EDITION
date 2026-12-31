@@ -166,7 +166,7 @@ static int create_fs_aux_info(struct fs_aux_info *aux_info,
 
 	aux_info->default_i_flags = EXT4_INODE_FLAG_NOATIME;
 
-	uint32_t last_group_size = aux_info->len_blocks % info->blocks_per_group;
+	uint32_t last_group_size = (aux_info->len_blocks - aux_info->first_data_block) % info->blocks_per_group;
 	uint32_t last_header_size = 2 + aux_info->inode_table_blocks;
 	if (has_superblock(info, aux_info->groups - 1))
 		last_header_size += 1 + aux_info->bg_desc_blocks +
@@ -175,6 +175,9 @@ static int create_fs_aux_info(struct fs_aux_info *aux_info,
 	if (last_group_size > 0 && last_group_size < last_header_size) {
 		aux_info->groups--;
 		aux_info->len_blocks -= last_group_size;
+		if (!aux_info->groups)
+			return ENOSPC;
+		aux_info->bg_desc_blocks = EXT4_DIV_ROUND_UP(aux_info->groups * info->dsc_size, info->block_size);
 	}
 
 	aux_info->sb = ext4_calloc(1, EXT4_SUPERBLOCK_SIZE);
@@ -264,7 +267,10 @@ static void fill_sb(struct fs_aux_info *aux_info, struct ext4_mkfs_info *info)
 	memcpy(sb->uuid, info->uuid, UUID_SIZE);
 
 	memset(sb->volume_name, 0, sizeof(sb->volume_name));
-	strncpy(sb->volume_name, info->label, sizeof(sb->volume_name));
+	size_t label_length = strlen(info->label);
+	if (label_length > sizeof(sb->volume_name))
+		label_length = sizeof(sb->volume_name);
+	memcpy(sb->volume_name, info->label, label_length);
 	memset(sb->last_mounted, 0, sizeof(sb->last_mounted));
 
 	sb->algorithm_usage_bitmap = to_le32(0);
@@ -310,18 +316,10 @@ static int write_bgroup_block(struct ext4_blockdev *bd,
 	uint32_t block_size = ext4_sb_get_block_size(aux_info->sb);
 
 	for (j = 0; j < aux_info->groups; j++) {
-		uint64_t bg_start_block = aux_info->first_data_block +
-					  j * info->blocks_per_group;
-		uint32_t blk_off = 0;
-
-		blk_off += aux_info->bg_desc_blocks;
-		if (has_superblock(info, j)) {
-			bg_start_block++;
-			blk_off += info->bg_desc_reserve_blocks;
-		}
-
-		uint64_t dsc_blk = bg_start_block + blk;
-
+		if (!has_superblock(info, j))
+			continue;
+		uint64_t dsc_blk = aux_info->first_data_block +
+				    (uint64_t)j * info->blocks_per_group + 1 + blk;
 		r = ext4_block_get_noread(bd, &b, dsc_blk);
 		if (r != EOK)
 			return r;
@@ -355,36 +353,24 @@ static int write_bgroups(struct ext4_blockdev *bd, struct fs_aux_info *aux_info,
 
 	for (i = 0; i < aux_info->groups; i++) {
 		uint64_t bg_start_block = aux_info->first_data_block +
-			aux_info->first_data_block + i * info->blocks_per_group;
-		uint32_t blk_off = 0;
+			(uint64_t)i * info->blocks_per_group;
+		uint64_t remaining = aux_info->len_blocks - bg_start_block;
+		uint32_t group_blocks = remaining < info->blocks_per_group ?
+			(uint32_t)remaining : info->blocks_per_group;
+		uint32_t blk_off = has_superblock(info, i) ?
+			1 + aux_info->bg_desc_blocks + info->bg_desc_reserve_blocks : 0;
 
+		if (group_blocks < blk_off + 2 + aux_info->inode_table_blocks)
+			return ENOSPC;
 		bg_desc = (void *)(aux_info->bg_desc_blk + k * dsc_size);
-		bg_free_blk = info->blocks_per_group -
-				aux_info->inode_table_blocks;
-
-		bg_free_blk -= 2;
-		blk_off += aux_info->bg_desc_blocks;
-
-		if (i == (aux_info->groups - 1))
-			bg_free_blk -= aux_info->first_data_block;
-
-		if (has_superblock(info, i)) {
-			bg_start_block++;
-			blk_off += info->bg_desc_reserve_blocks;
-			bg_free_blk -= info->bg_desc_reserve_blocks + 1;
-			bg_free_blk -= aux_info->bg_desc_blocks;
-		}
+		bg_free_blk = group_blocks - blk_off - 2 - aux_info->inode_table_blocks;
 
 		ext4_bg_set_block_bitmap(bg_desc, aux_info->sb,
-					 bg_start_block + blk_off + 1);
-
+					 bg_start_block + blk_off);
 		ext4_bg_set_inode_bitmap(bg_desc, aux_info->sb,
-					 bg_start_block + blk_off + 2);
-
-		ext4_bg_set_inode_table_first_block(bg_desc,
-						aux_info->sb,
-						bg_start_block + blk_off + 3);
-
+					 bg_start_block + blk_off + 1);
+		ext4_bg_set_inode_table_first_block(bg_desc, aux_info->sb,
+						bg_start_block + blk_off + 2);
 		ext4_bg_set_free_blocks_count(bg_desc, aux_info->sb,
 					      bg_free_blk);
 
@@ -399,7 +385,7 @@ static int write_bgroups(struct ext4_blockdev *bd, struct fs_aux_info *aux_info,
 
 		sb_free_blk += bg_free_blk;
 
-		r = ext4_block_get_noread(bd, &b, bg_start_block + blk_off + 1);
+		r = ext4_block_get_noread(bd, &b, bg_start_block + blk_off);
 		if (r != EOK)
 			return r;
 		memset(b.data, 0, block_size);
@@ -407,7 +393,7 @@ static int write_bgroups(struct ext4_blockdev *bd, struct fs_aux_info *aux_info,
 		r = ext4_block_set(bd, &b);
 		if (r != EOK)
 			return r;
-		r = ext4_block_get_noread(bd, &b, bg_start_block + blk_off + 2);
+		r = ext4_block_get_noread(bd, &b, bg_start_block + blk_off + 1);
 		if (r != EOK)
 			return r;
 		memset(b.data, 0, block_size);
@@ -426,9 +412,11 @@ static int write_bgroups(struct ext4_blockdev *bd, struct fs_aux_info *aux_info,
 
 	}
 
-	r = write_bgroup_block(bd, aux_info, info, i / dsc_per_block);
-	if (r != EOK)
-		return r;
+	if (k) {
+		r = write_bgroup_block(bd, aux_info, info, i / dsc_per_block);
+		if (r != EOK)
+			return r;
+	}
 
 	ext4_sb_set_free_blocks_cnt(aux_info->sb, sb_free_blk);
 	return r;
@@ -444,8 +432,8 @@ static int write_sblocks(struct ext4_blockdev *bd, struct fs_aux_info *aux_info,
 	/* write out the backup superblocks */
 	for (i = 1; i < aux_info->groups; i++) {
 		if (has_superblock(info, i)) {
-			offset = info->block_size * (aux_info->first_data_block
-				+ i * info->blocks_per_group);
+			offset = (uint64_t)info->block_size * (aux_info->first_data_block
+				+ (uint64_t)i * info->blocks_per_group);
 
 			aux_info->sb->block_group_index = to_le16(i);
 			r = ext4_block_writebytes(bd, offset, aux_info->sb,
@@ -683,6 +671,7 @@ static int create_journal_inode(struct ext4_fs *fs,
 		jbd_sb->nr_users = to_be32(1);
 		jbd_sb->first = to_be32(1);
 		jbd_sb->sequence = to_be32(1);
+		memcpy(jbd_sb->uuid, info->uuid, UUID_SIZE);
 
 		ext4_bcache_set_dirty(blk.buf);
 		ret = ext4_block_set(fs->bdev, &blk);
@@ -691,6 +680,8 @@ static int create_journal_inode(struct ext4_fs *fs,
 	}
 
 	memcpy(fs->sb.journal_blocks, inode->blocks, sizeof(inode->blocks));
+	fs->sb.journal_blocks[15] = inode->size_hi;
+	fs->sb.journal_blocks[16] = inode->size_lo;
 
 	Finish:
 	ext4_fs_put_inode_ref(&inode_ref);
@@ -701,7 +692,7 @@ static int create_journal_inode(struct ext4_fs *fs,
 int ext4_mkfs(struct ext4_fs *fs, struct ext4_blockdev *bd,
 	      struct ext4_mkfs_info *info, int fs_type)
 {
-	int r;
+	int r, cleanup_result;
 
 	r = ext4_block_init(bd);
 	if (r != EOK)
@@ -747,7 +738,7 @@ int ext4_mkfs(struct ext4_fs *fs, struct ext4_blockdev *bd,
 		info->feat_incompat = EXT3_SUPPORTED_FINCOM;
 		break;
 	case F_SET_EXT4:
-		info->feat_compat = EXT4_SUPPORTED_FCOM;
+		info->feat_compat = EXT4_SUPPORTED_FCOM | EXT4_FCOM_EXT_ATTR;
 		info->feat_ro_compat = EXT4_SUPPORTED_FRO_COM;
 		info->feat_incompat = EXT4_SUPPORTED_FINCOM;
 		break;
@@ -757,6 +748,7 @@ int ext4_mkfs(struct ext4_fs *fs, struct ext4_blockdev *bd,
 	info->feat_incompat &= ~EXT4_FINCOM_META_BG;
 	info->feat_incompat &= ~EXT4_FINCOM_FLEX_BG;
 	info->feat_incompat &= ~EXT4_FINCOM_64BIT;
+	info->feat_incompat &= ~EXT4_FINCOM_CSUM_SEED;
 
 	info->feat_ro_compat &= ~EXT4_FRO_COM_METADATA_CSUM;
 	info->feat_ro_compat &= ~EXT4_FRO_COM_GDT_CSUM;
@@ -848,14 +840,23 @@ int ext4_mkfs(struct ext4_fs *fs, struct ext4_blockdev *bd,
 		goto fs_fini;
 
 	fs_fini:
-	ext4_fs_fini(fs);
+	cleanup_result = ext4_fs_fini(fs);
+	if (r == EOK)
+		r = cleanup_result;
 
 	cache_fini:
-	ext4_block_cache_write_back(bd, 0);
+	cleanup_result = ext4_block_cache_write_back(bd, 0);
+	if (r == EOK)
+		r = cleanup_result;
+	ext4_bcache_cleanup(&bc);
 	ext4_bcache_fini_dynamic(&bc);
+	bd->bc = NULL;
 
 	block_fini:
-	ext4_block_fini(bd);
+	cleanup_result = ext4_block_fini(bd);
+	if (r == EOK)
+		r = cleanup_result;
+	bd->fs = NULL;
 
 	return r;
 }

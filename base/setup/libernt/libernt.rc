@@ -13,6 +13,15 @@
 
 LANGUAGE LANG_NEUTRAL, SUBLANG_NEUTRAL
 
+STRINGTABLE
+BEGIN
+    IDS_DISK_EXT4_DATA_ONLY "EXT4 is supported for data partitions. Select an NTFS partition for installing OS."
+    IDS_DISK_FORMAT_CHOICE "Choose a file system"
+    IDS_DISK_FORMAT_CHOICE_NOTE "Formatting creates an empty file system. EXT4 is for a new data partition only; it cannot yet contain the OS installation or preserve data from another file system."
+    IDS_DISK_FORMAT_EXT4 "EXT4 (data partition)"
+    IDS_DISK_FORMAT_NTFS_CHOICE "NTFS"
+END
+
 /* Icons */
 IDI_MAIN        ICON "res/libernt.ico"
 

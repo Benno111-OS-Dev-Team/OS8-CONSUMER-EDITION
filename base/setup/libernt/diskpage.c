@@ -14,6 +14,7 @@
 #include <diskguid.h>
 
 #include "resource.h"
+#include "ext4_policy.h"
 
 #define NDEBUG
 #include <debug.h>
@@ -155,6 +156,27 @@ IsSystemPartitionEntry(
 {
     return PartEntry->DiskEntry->DiskStyle == PARTITION_STYLE_GPT &&
            IsEqualGUID(&PartEntry->PartitionTypeGuid, &PARTITION_SYSTEM_GUID);
+}
+
+static BOOLEAN
+IsExt4FormatPlan(_In_opt_ PVOLENTRY Volume)
+{
+    PVOL_CREATE_INFO Plan = Volume ? FindVolumeFormatPlan(Volume) : NULL;
+    return Plan && _wcsicmp(Plan->FileSystemName, L"EXT4") == 0;
+}
+
+static BOOLEAN
+CanFormatExt4Data(_In_ PPARTENTRY PartEntry)
+{
+    ULONGLONG Size = GetPartEntrySizeInBytes(PartEntry);
+    ULONG SectorSize = PartEntry->DiskEntry->BytesPerSector;
+    return PartEntry->New && PartEntry->Volume &&
+           Ext4FormatPlanAllowed(PartEntry->Volume->New,
+                                 IsSystemPartitionEntry(PartEntry) || PartEntry->BootIndicator ||
+                                 PartEntry->PartitionType == PARTITION_SYSTEM,
+                                 FALSE, SetupData.bUpgrade) &&
+           (SectorSize == 512 || SectorSize == 4096) &&
+           Size >= 64ULL * DISK_MEGABYTE && Size <= 2048ULL * DISK_GIGABYTE;
 }
 
 static UINT
@@ -302,7 +324,9 @@ AddRegionRow(
 
     Text[0] = UNICODE_NULL;
     TypeId = GetRegionTypeId(PartEntry);
-    if (TypeId)
+    if (Plan && *Plan->FileSystemName)
+        StringCchCopyW(Text, ARRAYSIZE(Text), Plan->FileSystemName);
+    else if (TypeId)
         LoadStringW(SetupData.hInstance, TypeId, Text, ARRAYSIZE(Text));
     ListView_SetItemText(hList, iItem, 3, Text);
 }
@@ -521,6 +545,9 @@ GetInstallBlocker(
 {
     if (!PartEntry)
         return IDS_DISK_SELECT;
+
+    if (IsExt4FormatPlan(PartEntry->Volume))
+        return IDS_DISK_EXT4_DATA_ONLY;
 
     if (PartEntry->SectorCount.QuadPart * PartEntry->DiskEntry->BytesPerSector <
         (ULONGLONG)SetupData.USetupData.RequiredPartitionDiskSpace * DISK_MEGABYTE)
@@ -920,8 +947,34 @@ DoFormatPartition(
     if (SetupMessage(GetParent(hwndDlg), TD_WARNING_ICON, TDCBF_OK_BUTTON | TDCBF_CANCEL_BUTTON, IDCANCEL, NULL, Text) != IDOK)
         return;
 
-    if (IsSystemPartitionEntry(PartEntry))
+    if (IsSystemPartitionEntry(PartEntry) || PartEntry->PartitionType == PARTITION_SYSTEM)
         PlanVolumeFormat(PartEntry->Volume, L"FAT32", L"System");
+    else if (CanFormatExt4Data(PartEntry))
+    {
+        TASKDIALOGCONFIG Config = {0};
+        const TASKDIALOG_BUTTON Buttons[] = {
+            { 100, MAKEINTRESOURCEW(IDS_DISK_FORMAT_NTFS_CHOICE) },
+            { 101, MAKEINTRESOURCEW(IDS_DISK_FORMAT_EXT4) }
+        };
+        INT Choice = IDCANCEL;
+        Config.cbSize = sizeof(Config);
+        Config.hwndParent = GetParent(hwndDlg);
+        Config.hInstance = pSetupData->hInstance;
+        Config.dwFlags = TDF_POSITION_RELATIVE_TO_WINDOW;
+        Config.pszWindowTitle = MAKEINTRESOURCEW(IDS_CAPTION);
+        Config.pszMainInstruction = MAKEINTRESOURCEW(IDS_DISK_FORMAT_CHOICE);
+        Config.pszContent = MAKEINTRESOURCEW(IDS_DISK_FORMAT_CHOICE_NOTE);
+        Config.dwCommonButtons = TDCBF_CANCEL_BUTTON;
+        Config.cButtons = ARRAYSIZE(Buttons);
+        Config.pButtons = Buttons;
+        Config.nDefaultButton = 100;
+        if (FAILED(TaskDialogIndirect(&Config, &Choice, NULL, NULL)) || Choice == IDCANCEL)
+            return;
+        if (Choice != 100 && Choice != 101)
+            return;
+        if (!PlanVolumeFormat(PartEntry->Volume, Choice == 101 ? L"EXT4" : L"NTFS", NULL))
+            return;
+    }
     else
         PlanVolumeFormat(PartEntry->Volume, L"NTFS", NULL);
 

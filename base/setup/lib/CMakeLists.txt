@@ -28,6 +28,7 @@ list(APPEND SOURCE
     bootcode.c
     bootsup.c
     fsutil.c
+    ext4format.c
     hivefile.c
     install.c
     mui.c
@@ -40,7 +41,7 @@ list(APPEND SOURCE
 add_library(setuplib_static ${SOURCE})
 add_pch(setuplib_static precomp.h SOURCE)
 add_dependencies(setuplib_static xdk) # psdk
-target_link_libraries(setuplib_static gptsup)
+target_link_libraries(setuplib_static gptsup ext4format memcmp)
 
 add_library(setuplib SHARED
     main.c

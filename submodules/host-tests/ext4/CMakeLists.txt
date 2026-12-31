@@ -48,3 +48,10 @@ host_extract(${CMAKE_CURRENT_BINARY_DIR}/ext4_verify_code.h
 host_c_test(NAME ext4.verify_flag SOURCE t_verify_flag.c COMPONENT ext4
     SOURCES ${CMAKE_CURRENT_BINARY_DIR}/ext4_verify_code.h
     INCLUDES ${CMAKE_CURRENT_BINARY_DIR})
+
+set(EXT4_FORMAT_DIR ${REACTOS_HOST_SOURCE_ROOT}/sdk/lib/fslib/ext4lib)
+add_executable(ext4_mkfs_test t_mkfs.c ${EXT4_FORMAT_DIR}/format.c ${EXT4_CORE_DIR}/e4core.c ${EXT4_CORE_DIR}/e4resize.c ${EXT4_CORE_DIR}/e4stage.c ${LWEXT4_SOURCE})
+target_include_directories(ext4_mkfs_test PRIVATE ${EXT4_FORMAT_DIR} ${LWEXT4_DIR}/include ${EXT4_CORE_DIR})
+target_compile_definitions(ext4_mkfs_test PRIVATE CONFIG_USE_DEFAULT_CFG=1 CONFIG_HAVE_PORT_DEBUG=1 CONFIG_HAVE_OWN_ERRNO=1 CONFIG_UNALIGNED_ACCESS=1)
+target_compile_options(ext4_mkfs_test PRIVATE -w)
+add_test(NAME ext4.mkfs COMMAND ext4_mkfs_test)

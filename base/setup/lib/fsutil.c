@@ -24,6 +24,7 @@
 
 #include <fslib/vfatlib.h>
 #include <fslib/ntfslib.h>
+#include "ext4format.h"
 
 #define NDEBUG
 #include <debug.h>
@@ -152,6 +153,7 @@ static FILE_SYSTEM RegisteredFileSystems[] =
     { L"FAT32", VfatFormat, VfatChkdsk },
     /* NOTE: NtfsChkdsk is still a stub; only formatting is implemented. */
     { L"NTFS" , NtfsFormat, NtfsChkdsk },
+    { L"EXT4" , Ext4Format, NULL },
 };
 
 

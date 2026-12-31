@@ -82,3 +82,6 @@ host_extract(${CMAKE_CURRENT_BINARY_DIR}/media_upgrade_stage.h
 add_executable(setup_media_upgrade t_media_upgrade.c ${CMAKE_CURRENT_BINARY_DIR}/media_upgrade_stage.h)
 target_include_directories(setup_media_upgrade PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 add_test(NAME setup.media_upgrade COMMAND setup_media_upgrade)
+
+add_executable(setup_ext4_policy t_ext4_policy.c)
+add_test(NAME setup.ext4_policy COMMAND setup_ext4_policy)

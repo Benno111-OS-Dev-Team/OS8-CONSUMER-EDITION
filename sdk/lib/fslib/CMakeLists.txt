@@ -1,5 +1,6 @@
 
 add_subdirectory(cdfslib)
+add_subdirectory(ext4lib)
 add_subdirectory(ntfslib)
 add_subdirectory(ntfslib_new)
 add_subdirectory(vfatlib)

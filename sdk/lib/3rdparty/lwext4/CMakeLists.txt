@@ -15,6 +15,7 @@ list(APPEND SOURCE
     src/ext4_ialloc.c
     src/ext4_inode.c
     src/ext4_journal.c
+    src/ext4_mkfs.c
     src/ext4_super.c
     src/ext4_trans.c
     src/ext4_xattr.c)
