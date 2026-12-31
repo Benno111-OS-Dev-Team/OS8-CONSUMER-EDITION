@@ -2251,6 +2251,16 @@ SASWindowProc(
             DispatchSAS(Session, (DWORD)wParam);
             return TRUE;
         }
+        case WL_WM_SETUP_REBOOT:
+        {
+            if (!NT_SUCCESS(HandleShutdown(Session, WLX_SAS_ACTION_SHUTDOWN_REBOOT)))
+            {
+                if (MessageBoxW(NULL, L"OS is configured. Restart is required before personalization. Retry?",
+                                L"OS Setup", MB_OKCANCEL | MB_ICONWARNING | MB_SETFOREGROUND) == IDOK)
+                    PostMessageW(hwndDlg, WL_WM_SETUP_REBOOT, 0, 0);
+            }
+            return TRUE;
+        }
         case WL_WM_SETUP_DONE:
         {
             RegisterHotKeys(Session, hwndDlg);

@@ -33,6 +33,8 @@ typedef struct _SETUP_FRAME
     SIZE Client;
     HICON hShellIcon;
     HICON hShellSmallIcon;
+    BOOL FullScreen;
+    RECT Card;
 } SETUP_FRAME;
 
 static SETUP_FRAME Frame;
@@ -129,7 +131,9 @@ CreateFrameFont(
     Font.lfWeight = Weight;
     Font.lfQuality = ANTIALIASED_QUALITY;
     FaceName = SetupUiFaceName();
-    if (!FaceName && Weight == FW_NORMAL)
+    if (!FaceName && Frame.FullScreen)
+        FaceName = Weight == FW_NORMAL ? L"Selawik" : L"Selawik Semilight";
+    else if (!FaceName && Weight == FW_NORMAL)
         FaceName = L"Tahoma";
     if (FaceName)
     {
@@ -325,6 +329,8 @@ FrameShowPage(
 
     Frame.Current = Page;
     SetupFrameSetTitle(hPage, Frame.PageInfo[Page].Title, Frame.PageInfo[Page].Subtitle);
+    if (Frame.FullScreen)
+        RedrawWindow(Frame.hwnd, NULL, NULL, RDW_INVALIDATE | RDW_ALLCHILDREN);
     SetupFrameSetButtonText(hPage, IDC_FRAME_BACK, IDS_BACKBTN);
     SetupFrameSetButtonText(hPage, IDC_FRAME_NEXT, IDS_NEXTBTN);
     SetupFrameSetButtonText(hPage, IDCANCEL, IDS_CANCELBTN);
@@ -624,6 +630,116 @@ FrameKeepClient(
                  SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
+/* Keep the existing accessible page controls, surrounded by the login
+ * screen's navy backdrop and accent navigation. Only first boot uses this. */
+static VOID
+FrameLayoutFullScreen(HWND hwnd)
+{
+    static const INT ButtonIds[] = {IDC_FRAME_BACK, IDC_FRAME_NEXT, IDCANCEL};
+    RECT Page, Button, Client;
+    INT Width, Height, ButtonWidth, ButtonHeight, X, Y, Pad, TitleHeight, SubHeight, i;
+
+    GetWindowRect(GetDlgItem(hwnd, IDC_FRAME_PAGE), &Page);
+    GetWindowRect(GetDlgItem(hwnd, IDC_FRAME_NEXT), &Button);
+    Width = Page.right - Page.left;
+    Height = Page.bottom - Page.top;
+    ButtonWidth = Button.right - Button.left;
+    ButtonHeight = Button.bottom - Button.top;
+    Pad = max(ButtonHeight / 2, 8);
+    TitleHeight = ButtonHeight * 2;
+    SubHeight = ButtonHeight * 2;
+    SetWindowPos(hwnd, HWND_TOP, 0, 0, GetSystemMetrics(SM_CXSCREEN),
+                 GetSystemMetrics(SM_CYSCREEN), SWP_FRAMECHANGED | SWP_NOACTIVATE);
+    GetClientRect(hwnd, &Client);
+    X = max((Client.right - Width) / 2, Pad);
+    Y = max((Client.bottom - Height - TitleHeight - SubHeight - ButtonHeight - 4 * Pad) / 2, 0);
+    MoveWindow(GetDlgItem(hwnd, IDC_FRAME_TITLE), X, Y, Width, TitleHeight, TRUE);
+    Y += TitleHeight;
+    MoveWindow(GetDlgItem(hwnd, IDC_FRAME_SUBTITLE), X, Y, Width, SubHeight, TRUE);
+    Y += SubHeight + Pad;
+    MoveWindow(GetDlgItem(hwnd, IDC_FRAME_PAGE), X, Y, Width, Height, FALSE);
+    SetRect(&Frame.Card, X - Pad, Y - Pad, X + Width + Pad, Y + Height + Pad);
+    for (i = 0; i < Frame.PageCount; ++i)
+        if (Frame.Pages[i])
+            MoveWindow(Frame.Pages[i], X, Y, Width, Height, FALSE);
+    Y += Height + 2 * Pad;
+    for (i = 0; i < ARRAYSIZE(ButtonIds); ++i)
+        MoveWindow(GetDlgItem(hwnd, ButtonIds[i]),
+                   X + Width - (3 - i) * ButtonWidth - (2 - i) * Pad,
+                   Y, ButtonWidth, ButtonHeight, TRUE);
+    ShowWindow(GetDlgItem(hwnd, IDC_STATIC), SW_HIDE);
+    InvalidateRect(hwnd, NULL, FALSE);
+}
+
+static VOID
+FramePaintFullScreen(HWND hwnd)
+{
+    PAINTSTRUCT Paint;
+    RECT Client, Stripe;
+    HDC DC = BeginPaint(hwnd, &Paint);
+    INT i;
+    HBRUSH Brush;
+    HGDIOBJ OldBrush, OldPen;
+
+    GetClientRect(hwnd, &Client);
+    Stripe = Client;
+    for (i = 0; i < 48; ++i)
+    {
+        Stripe.top = MulDiv(Client.bottom, i, 48);
+        Stripe.bottom = MulDiv(Client.bottom, i + 1, 48);
+        Brush = CreateSolidBrush(RGB(10 + 14 * (48 - i) / 48,
+                                     24 + 34 * (48 - i) / 48,
+                                     44 + 60 * (48 - i) / 48));
+        FillRect(DC, &Stripe, Brush);
+        DeleteObject(Brush);
+    }
+    OldBrush = SelectObject(DC, GetSysColorBrush(COLOR_3DFACE));
+    OldPen = SelectObject(DC, GetStockObject(NULL_PEN));
+    RoundRect(DC, Frame.Card.left, Frame.Card.top, Frame.Card.right, Frame.Card.bottom, 14, 14);
+    SelectObject(DC, OldPen);
+    SelectObject(DC, OldBrush);
+    EndPaint(hwnd, &Paint);
+}
+
+static BOOL
+FrameDrawNavigation(const DRAWITEMSTRUCT *Item)
+{
+    WCHAR Text[128];
+    COLORREF Color;
+    HBRUSH Brush;
+    HGDIOBJ OldBrush, OldPen, OldFont;
+    RECT Rect = Item->rcItem;
+
+    if (Item->CtlID != IDC_FRAME_BACK && Item->CtlID != IDC_FRAME_NEXT && Item->CtlID != IDCANCEL)
+        return FALSE;
+    if (Item->itemState & ODS_DISABLED)
+        Color = RGB(46, 57, 72);
+    else if (Item->CtlID == IDC_FRAME_NEXT)
+        Color = (Item->itemState & ODS_SELECTED) ? RGB(0, 120, 215) : RGB(0, 103, 192);
+    else
+        Color = (Item->itemState & ODS_SELECTED) ? RGB(60, 82, 105) : RGB(40, 61, 83);
+    Brush = CreateSolidBrush(Color);
+    OldBrush = SelectObject(Item->hDC, Brush);
+    OldPen = SelectObject(Item->hDC, GetStockObject(NULL_PEN));
+    OldFont = SelectObject(Item->hDC, Frame.SetupData->hBodyFont ?
+                           Frame.SetupData->hBodyFont : GetStockObject(DEFAULT_GUI_FONT));
+    RoundRect(Item->hDC, Rect.left, Rect.top, Rect.right, Rect.bottom, 8, 8);
+    GetWindowTextW(Item->hwndItem, Text, ARRAYSIZE(Text));
+    SetBkMode(Item->hDC, TRANSPARENT);
+    SetTextColor(Item->hDC, (Item->itemState & ODS_DISABLED) ? RGB(158, 169, 181) : RGB(255, 255, 255));
+    DrawTextW(Item->hDC, Text, -1, &Rect, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+    if (Item->itemState & ODS_FOCUS)
+    {
+        InflateRect(&Rect, -3, -3);
+        DrawFocusRect(Item->hDC, &Rect);
+    }
+    SelectObject(Item->hDC, OldFont);
+    SelectObject(Item->hDC, OldPen);
+    SelectObject(Item->hDC, OldBrush);
+    DeleteObject(Brush);
+    return TRUE;
+}
+
 static INT_PTR CALLBACK
 SetupFrameProc(
     _In_ HWND hwnd,
@@ -643,17 +759,31 @@ SetupFrameProc(
             Frame.SetupData = pSetupData;
             Frame.hwnd = hwnd;
             Frame.Current = -1;
+            Frame.FullScreen = pSetupData->FirstBootSetup;
+            ZeroMemory(Frame.Pages, sizeof(Frame.Pages));
 
-            FrameSetIcons(hwnd);
+            if (Frame.FullScreen)
+            {
+                static const INT ButtonIds[] = {IDC_FRAME_BACK, IDC_FRAME_NEXT, IDCANCEL};
+                SetWindowLongPtrW(hwnd, GWL_STYLE,
+                    (GetWindowLongPtrW(hwnd, GWL_STYLE) & ~(WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_THICKFRAME | DS_MODALFRAME)) | WS_POPUP);
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE,
+                    GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & ~WS_EX_DLGMODALFRAME);
+                for (Page = 0; Page < ARRAYSIZE(ButtonIds); ++Page)
+                    SendDlgItemMessageW(hwnd, ButtonIds[Page], BM_SETSTYLE, BS_OWNERDRAW, TRUE);
+            }
+            else
+                FrameSetIcons(hwnd);
             if (!pSetupData->hBodyFont)
                 pSetupData->hBodyFont = CreateFrameFont(8, FW_NORMAL);
             if (!pSetupData->hTitleFont)
-                pSetupData->hTitleFont = CreateFrameFont(12, FW_BOLD);
+                pSetupData->hTitleFont = CreateFrameFont(Frame.FullScreen ? 18 : 12, FW_BOLD);
             if (!pSetupData->hBoldFont)
                 pSetupData->hBoldFont = CreateFrameFont(0, FW_BOLD);
             SetDlgItemFont(hwnd, IDC_FRAME_TITLE, pSetupData->hTitleFont, FALSE);
 
-            Frame.hWatermark = LoadAlphaWatermark(pSetupData->hInstance, IDB_WATERMARK, &Frame.Watermark);
+            if (!Frame.FullScreen)
+                Frame.hWatermark = LoadAlphaWatermark(pSetupData->hInstance, IDB_WATERMARK, &Frame.Watermark);
             {
                 HDC hdc = GetDC(hwnd);
                 Frame.Corner = MulDiv(8, hdc ? GetDeviceCaps(hdc, LOGPIXELSX) : 96, 96);
@@ -662,7 +792,7 @@ SetupFrameProc(
             }
             Margins.cxLeftWidth = Frame.Watermark.cx + Frame.Corner;
             Margins.cyTopHeight = Frame.Corner;
-            if (!pSetupData->bWindowsHost)
+            if (!Frame.FullScreen && !pSetupData->bWindowsHost)
             {
                 SetPropW(hwnd, DWM_PROP_OPAQUE_FRAME_PAINT, (HANDLE)1);
                 DwmExtendFrameIntoClientArea(hwnd, &Margins);
@@ -690,7 +820,10 @@ SetupFrameProc(
             GetClientRect(hwnd, &rc);
             Frame.Client.cx = rc.right;
             Frame.Client.cy = rc.bottom;
-            FrameCenter(hwnd);
+            if (Frame.FullScreen)
+                FrameLayoutFullScreen(hwnd);
+            else
+                FrameCenter(hwnd);
             Frame.First = FrameNextPage(0);
             Page = (Frame.Restart >= 0) ? Frame.Restart : Frame.First;
             Frame.Restart = -1;
@@ -699,12 +832,46 @@ SetupFrameProc(
         }
 
         case WM_PAINT:
-            FramePaintColumn(hwnd);
+            if (Frame.FullScreen)
+                FramePaintFullScreen(hwnd);
+            else
+                FramePaintColumn(hwnd);
             return TRUE;
 
+        case WM_ERASEBKGND:
+            if (Frame.FullScreen)
+                return TRUE;
+            break;
+
+        case WM_CTLCOLORSTATIC:
+            if (Frame.FullScreen &&
+                (GetDlgCtrlID((HWND)lParam) == IDC_FRAME_TITLE ||
+                 GetDlgCtrlID((HWND)lParam) == IDC_FRAME_SUBTITLE))
+            {
+                SetTextColor((HDC)wParam, RGB(245, 248, 252));
+                SetBkMode((HDC)wParam, TRANSPARENT);
+                return (INT_PTR)GetStockObject(HOLLOW_BRUSH);
+            }
+            break;
+
+        case WM_DRAWITEM:
+            if (Frame.FullScreen && FrameDrawNavigation((const DRAWITEMSTRUCT *)lParam))
+                return TRUE;
+            break;
+
+        case WM_DISPLAYCHANGE:
+            if (Frame.FullScreen && Frame.Current >= 0)
+                FrameLayoutFullScreen(hwnd);
+            break;
+
         case WM_THEMECHANGED:
-            FrameSetIcons(hwnd);
-            FrameKeepClient(hwnd);
+            if (Frame.FullScreen)
+                InvalidateRect(hwnd, NULL, FALSE);
+            else
+            {
+                FrameSetIcons(hwnd);
+                FrameKeepClient(hwnd);
+            }
             break;
 
         case WM_ACTIVATE:

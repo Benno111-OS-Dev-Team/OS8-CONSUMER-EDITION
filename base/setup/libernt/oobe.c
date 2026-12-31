@@ -18,6 +18,8 @@
 
 #include <libernt/pkgqueue.h>
 #include <libernt/inputlanguage.h>
+#include <libernt/firstboot.h>
+#include <libernt/drivers/bootvid/startup_layout.h>
 #include "oobe.h"
 #include "resource.h"
 
@@ -47,13 +49,12 @@ SETUPDATA SetupData;
 
 static INT_PTR CALLBACK FinishPageProc(HWND, UINT, WPARAM, LPARAM);
 static INT_PTR CALLBACK StoragePageProc(HWND, UINT, WPARAM, LPARAM);
-static INT_PTR CALLBACK FirstBootConfigurePageProc(HWND, UINT, WPARAM, LPARAM);
 static INT_PTR CALLBACK FirstBootServicesPageProc(HWND, UINT, WPARAM, LPARAM);
 DWORD WINAPI CompleteOsFirstBootConfiguration(VOID);
+DWORD WINAPI CompleteOsFirstBootConfigurationEx(HWND);
 
 static const SETUP_PAGE_INFO FirstBootPages[] =
 {
-    { IDD_PROCESSPAGE, FirstBootConfigurePageProc, IDS_FIRSTBOOT_CONFIG, IDS_FIRSTBOOT_CONFIGSUB, SETUP_PAGE_NO_CANCEL },
     { IDD_LANGUAGEPAGE, LanguagePageProc, IDS_OOBE_REGIONTITLE, IDS_OOBE_REGIONSUBTITLE, SETUP_PAGE_CLOSE },
     { IDD_FIRSTBOOT_SERVICES, FirstBootServicesPageProc, IDS_FIRSTBOOT_SERVICES, IDS_FIRSTBOOT_SERVICESSUB, SETUP_PAGE_BACK | SETUP_PAGE_CLOSE },
     { IDD_APPSPAGE, AppsPageProc, IDS_APPSTITLE, IDS_APPSSUBTITLE, SETUP_PAGE_BACK | SETUP_PAGE_CLOSE | SETUP_PAGE_OPTIONAL },
@@ -61,52 +62,202 @@ static const SETUP_PAGE_INFO FirstBootPages[] =
     { IDD_PROCESSPAGE, FinishPageProc, IDS_OOBE_FINISHTITLE, IDS_OOBE_FINISHSUBTITLE, SETUP_PAGE_NO_CANCEL },
 };
 
+/* The first phase never exposes account or service options. A volatile gate
+ * distinguishes a retry in the same boot from the required fresh boot. */
+#define FIRSTBOOT_SETUP_KEY L"SYSTEM\\Setup"
+#define FIRSTBOOT_RESTART_KEY L"SYSTEM\\Setup\\OsFirstBootRestartPending"
+#define FIRSTBOOT_CONFIG_COMMAND L"%SystemRoot%\\system32\\oobe\\oobe.exe /firstboot-config"
+#define FIRSTBOOT_GUI_COMMAND L"%SystemRoot%\\system32\\oobe\\oobe.exe /firstboot"
+
+static ULONG FirstBootLogoPixels[216 * 180];
+static UINT FirstBootProgress;
+static PCWSTR FirstBootActivity;
+
+static DWORD
+AdvanceFirstBootPhase(VOID)
+{
+    HKEY Setup, Restart;
+    DWORD Error;
+
+    Error = RegOpenKeyExW(HKEY_LOCAL_MACHINE, FIRSTBOOT_SETUP_KEY, 0,
+                          KEY_CREATE_SUB_KEY | KEY_SET_VALUE, &Setup);
+    if (Error)
+        return Error;
+    Error = RegCreateKeyExW(Setup, L"OsFirstBootRestartPending", 0, NULL,
+                            REG_OPTION_VOLATILE, KEY_QUERY_VALUE, NULL, &Restart, NULL);
+    if (!Error)
+    {
+        RegCloseKey(Restart);
+        Error = RegSetValueExW(Setup, L"CmdLine", 0, REG_EXPAND_SZ,
+                               (const BYTE *)FIRSTBOOT_GUI_COMMAND, sizeof(FIRSTBOOT_GUI_COMMAND));
+        if (!Error)
+            Error = RegFlushKey(Setup);
+    }
+    RegCloseKey(Setup);
+    return Error;
+}
+
 static DWORD WINAPI
 FirstBootConfigureThread(LPVOID Parameter)
 {
     HRESULT Com = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
-    DWORD Error = CompleteOsFirstBootConfiguration();
+    DWORD Error = RegSetKeyValueW(HKEY_LOCAL_MACHINE, FIRSTBOOT_SETUP_KEY, L"CmdLine",
+                                  REG_EXPAND_SZ, FIRSTBOOT_CONFIG_COMMAND, sizeof(FIRSTBOOT_CONFIG_COMMAND));
+    if (!Error)
+        Error = CompleteOsFirstBootConfigurationEx((HWND)Parameter);
+    if (!Error)
+        Error = AdvanceFirstBootPhase();
     if (SUCCEEDED(Com))
         CoUninitialize();
     PostMessageW((HWND)Parameter, PM_INSTALL_DONE, Error, 0);
     return Error;
 }
 
+static VOID
+PaintFirstBootBar(HDC DC, ULONG X, ULONG Y, ULONG Width, ULONG Height, BYTE Gray)
+{
+    HBRUSH Brush;
+    HGDIOBJ OldBrush, OldPen;
+    if (!Width || !Height)
+        return;
+    Brush = CreateSolidBrush(RGB(Gray, Gray, Gray));
+    OldBrush = SelectObject(DC, Brush);
+    OldPen = SelectObject(DC, GetStockObject(NULL_PEN));
+    RoundRect(DC, X, Y, X + Width, Y + Height,
+              min(Width, Height), min(Width, Height));
+    SelectObject(DC, OldPen);
+    SelectObject(DC, OldBrush);
+    DeleteObject(Brush);
+}
+
+static VOID
+PaintFirstBootConfiguration(HWND Dialog)
+{
+    PAINTSTRUCT Paint;
+    RECT Client, Text;
+    BITMAPINFO Bitmap = {0};
+    INBV_STARTUP_RECT Logo, Bar;
+    HDC DC = BeginPaint(Dialog, &Paint);
+
+    GetClientRect(Dialog, &Client);
+    FillRect(DC, &Client, GetStockObject(BLACK_BRUSH));
+    if (InbvStartupLayout(Client.right, Client.bottom, 216, 180, &Logo, &Bar))
+    {
+        Bitmap.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        Bitmap.bmiHeader.biWidth = 216;
+        Bitmap.bmiHeader.biHeight = -180;
+        Bitmap.bmiHeader.biPlanes = 1;
+        Bitmap.bmiHeader.biBitCount = 32;
+        Bitmap.bmiHeader.biCompression = BI_RGB;
+        StretchDIBits(DC, Logo.X, Logo.Y, Logo.Width, Logo.Height,
+                      0, 0, 216, 180, FirstBootLogoPixels, &Bitmap, DIB_RGB_COLORS, SRCCOPY);
+        PaintFirstBootBar(DC, Bar.X, Bar.Y, Bar.Width, Bar.Height, INBV_STARTUP_TRACK_GRAY);
+        PaintFirstBootBar(DC, Bar.X, Bar.Y,
+                         InbvStartupFilledWidth(Bar.Width, FirstBootProgress * 100),
+                         Bar.Height, INBV_STARTUP_FILL_GRAY);
+        Text = Client;
+        Text.top = Bar.Y + Bar.Height + 20;
+        SetBkMode(DC, TRANSPARENT);
+        SetTextColor(DC, RGB(240, 240, 240));
+        SelectObject(DC, GetStockObject(DEFAULT_GUI_FONT));
+        DrawTextW(DC, FirstBootActivity, -1, &Text, DT_CENTER | DT_TOP | DT_WORDBREAK | DT_NOPREFIX);
+    }
+    EndPaint(Dialog, &Paint);
+}
+
 static INT_PTR CALLBACK
-FirstBootConfigurePageProc(HWND Dialog, UINT Message, WPARAM wParam, LPARAM lParam)
+FirstBootConfigureProc(HWND Dialog, UINT Message, WPARAM wParam, LPARAM lParam)
 {
     HANDLE Thread;
-
     switch (Message)
     {
-        case SPN_SETACTIVE:
-            SetupFrameSetButtons(Dialog, FALSE, FALSE);
-            SetDlgItemTextW(Dialog, IDC_ACTIVITY, L"Registering system components and preparing essential services...");
-            SendDlgItemMessageW(Dialog, IDC_PROCESSPROGRESS, PBM_SETPOS, 10, 0);
+        case WM_INITDIALOG:
+        {
+            HRSRC Resource = FindResourceW(SetupData.hInstance, MAKEINTRESOURCEW(IDR_FIRSTBOOT_BOOT_LOGO), RT_RCDATA);
+            HGLOBAL Image = Resource ? LoadResource(SetupData.hInstance, Resource) : NULL;
+            const BYTE *Pixels = Image ? LockResource(Image) : NULL;
+            UINT Index;
+            if (Pixels && SizeofResource(SetupData.hInstance, Resource) == sizeof(FirstBootLogoPixels))
+                for (Index = 0; Index < ARRAYSIZE(FirstBootLogoPixels); ++Index)
+                    FirstBootLogoPixels[Index] = ((ULONG)Pixels[Index * 4] << 16) |
+                                                 ((ULONG)Pixels[Index * 4 + 1] << 8) | Pixels[Index * 4 + 2];
+            FirstBootProgress = 0;
+            FirstBootActivity = L"Configuring OS. Please keep your computer on.";
+            SetWindowPos(Dialog, HWND_TOP, 0, 0, GetSystemMetrics(SM_CXSCREEN),
+                          GetSystemMetrics(SM_CYSCREEN), SWP_SHOWWINDOW);
+            UpdateWindow(Dialog);
             Thread = CreateThread(NULL, 0, FirstBootConfigureThread, Dialog, 0, NULL);
             if (Thread)
                 CloseHandle(Thread);
             else
                 PostMessageW(Dialog, PM_INSTALL_DONE, GetLastError(), 0);
             return TRUE;
+        }
+        case WM_DISPLAYCHANGE:
+            SetWindowPos(Dialog, HWND_TOP, 0, 0, GetSystemMetrics(SM_CXSCREEN),
+                          GetSystemMetrics(SM_CYSCREEN), SWP_NOACTIVATE);
+            InvalidateRect(Dialog, NULL, FALSE);
+            return TRUE;
+        case WM_ERASEBKGND:
+            return TRUE;
+        case WM_PAINT:
+            PaintFirstBootConfiguration(Dialog);
+            return TRUE;
+        case WM_CLOSE:
+        case WM_COMMAND:
+            /* Setup is noninteractive until the next boot. */
+            return TRUE;
+        case OS_FIRSTBOOT_PROGRESS:
+            FirstBootProgress = min((UINT)wParam, 100);
+            if (FirstBootProgress >= 85)
+                FirstBootActivity = L"Preparing system shortcuts...";
+            else if (FirstBootProgress >= 45)
+                FirstBootActivity = L"Registering system components...";
+            else if (FirstBootProgress >= 30)
+                FirstBootActivity = L"Preparing compatibility components...";
+            else
+                FirstBootActivity = L"Starting essential system services...";
+            InvalidateRect(Dialog, NULL, FALSE);
+            return TRUE;
         case PM_INSTALL_DONE:
             if (wParam == ERROR_SUCCESS)
             {
-                SendDlgItemMessageW(Dialog, IDC_PROCESSPROGRESS, PBM_SETPOS, 100, 0);
-                SetDlgItemTextW(Dialog, IDC_ACTIVITY, L"System configuration complete.");
-                SetupFrameSetButtons(Dialog, FALSE, TRUE);
-                SetupFramePressNext(Dialog);
+                FirstBootProgress = 100;
+                FirstBootActivity = L"Configuration complete. Restarting OS...";
+                InvalidateRect(Dialog, NULL, FALSE);
+                UpdateWindow(Dialog);
+                EndDialog(Dialog, ERROR_SUCCESS_REBOOT_REQUIRED);
             }
             else
             {
                 WCHAR Text[160];
                 StringCchPrintfW(Text, ARRAYSIZE(Text), L"System configuration could not complete (error %lu). Setup will remain pending.", (DWORD)wParam);
                 MessageBoxW(Dialog, Text, L"OS Setup", MB_OK | MB_ICONERROR);
-                EndDialog(GetParent(Dialog), IDCANCEL);
+                EndDialog(Dialog, (INT_PTR)wParam);
             }
             return TRUE;
     }
     return FALSE;
+}
+
+static DWORD
+GetFirstBootPhase(BOOL *Configure)
+{
+    HKEY Restart;
+    DWORD Pending, Size = sizeof(Pending);
+    DWORD Error = RegOpenKeyExW(HKEY_LOCAL_MACHINE, FIRSTBOOT_RESTART_KEY, 0, KEY_QUERY_VALUE, &Restart);
+    if (!Error)
+    {
+        RegCloseKey(Restart);
+        return ERROR_SUCCESS_REBOOT_REQUIRED;
+    }
+    if (Error != ERROR_FILE_NOT_FOUND)
+        return Error;
+    Error = RegGetValueW(HKEY_LOCAL_MACHINE, FIRSTBOOT_SETUP_KEY, L"OsFirstBootConfigPending",
+                         RRF_RT_REG_DWORD, NULL, &Pending, &Size);
+    if (!Error)
+        *Configure = Pending != 0;
+    return Error;
 }
 
 static INT_PTR CALLBACK
@@ -1453,6 +1604,11 @@ FinishThread(
     {
         if (Error != ERROR_SUCCESS)
             goto Failed;
+        /* SCM deferred service-account services on this setup boot. */
+        SetWindowTextW(Context->Progress.hwndActivity, L"Starting essential services...");
+        Error = CompleteOsFirstBootConfiguration();
+        if (Error != ERROR_SUCCESS)
+            goto Failed;
         SetWindowTextW(Context->Progress.hwndActivity, L"Applying optional service settings...");
         Error = ApplyFirstBootServices(pSetupData);
         if (Error != ERROR_SUCCESS)
@@ -1978,6 +2134,21 @@ wWinMain(
     SetupData.AutoUpdates = TRUE;
     if (wcsstr(lpszCmdLine, L"/firstboot") && !SetupData.FirstBootSetup)
         return ERROR_INVALID_STATE;
+
+    if (SetupData.FirstBootSetup)
+    {
+        BOOL Configure = FALSE;
+        DWORD Error = GetFirstBootPhase(&Configure);
+        if (Error)
+            return Error;
+        if (Configure || wcsstr(lpszCmdLine, L"/firstboot-config"))
+        {
+            INT_PTR Result = DialogBoxParamW(hInst, MAKEINTRESOURCEW(IDD_FIRSTBOOT_BOOT),
+                                             NULL, FirstBootConfigureProc, 0);
+            return Result == -1 ? GetLastError() : (DWORD)Result;
+        }
+        /* The configuration phase has completed on an earlier boot. */
+    }
 
     /* An unattended install skips the components page and installs the components marked Unattended silently.
      * The Run entry goes only once they are done, so a restart in the middle tries again at the next logon. */

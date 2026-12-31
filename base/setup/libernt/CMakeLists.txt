@@ -58,7 +58,7 @@ list(APPEND OOBE_SOURCE
     oobe.c
     libernt.h)
 
-add_rc_deps(oobe.rc ${libernt_rc_deps})
+add_rc_deps(oobe.rc ${libernt_rc_deps} ${REACTOS_SOURCE_DIR}/bootloader/gui/assets/startup-logo.rgba)
 add_executable(oobe ${OOBE_SOURCE} oobe.rc)
 add_pch(oobe libernt.h OOBE_SOURCE)
 set_module_type(oobe win32gui UNICODE)

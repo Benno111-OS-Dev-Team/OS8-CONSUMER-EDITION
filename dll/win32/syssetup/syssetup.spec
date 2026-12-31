@@ -85,3 +85,4 @@
 @ stub pSetuplogSfcError
 
 @ stdcall CompleteOsFirstBootConfiguration()
+@ stdcall CompleteOsFirstBootConfigurationEx(ptr)

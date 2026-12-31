@@ -192,6 +192,14 @@ RetrySetup:
 
     // SwitchDesktop(WLSession->WinlogonDesktop);
 
+    if (InteractiveFirstBoot && Result &&
+        dwExitCode == ERROR_SUCCESS_REBOOT_REQUIRED && GetSetupType() != 0)
+    {
+        ReportBootOk();
+        PostMessageW(WLSession->SASWindow, WL_WM_SETUP_REBOOT, 0, 0);
+        return TRUE;
+    }
+
     if (GetSetupType() == 0)
         PostMessageW(WLSession->SASWindow, WL_WM_SETUP_DONE, 0, 0);
     else if (InteractiveFirstBoot)

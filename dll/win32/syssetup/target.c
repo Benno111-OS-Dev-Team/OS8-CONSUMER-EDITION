@@ -6,6 +6,7 @@
  */
 
 #include "precomp.h"
+#include <libernt/firstboot.h>
 
 #include <stdlib.h>
 #include <time.h>
@@ -794,7 +795,7 @@ ScheduleInteractiveFirstBoot(VOID)
     if (Error != ERROR_SUCCESS)
         return Error;
     Error = SetRegString(Key, L"CmdLine", REG_EXPAND_SZ,
-                         L"%SystemRoot%\\system32\\oobe\\oobe.exe /firstboot");
+                         L"%SystemRoot%\\system32\\oobe\\oobe.exe /firstboot-config");
     if (!Error) Error = SetRegDword(Key, L"OOBEInProgress", 1);
     if (!Error) Error = SetRegDword(Key, L"SystemSetupInProgress", 1);
     if (!Error) Error = SetRegDword(Key, L"OsFirstBootPending", 1);
@@ -937,7 +938,7 @@ RegisterTargetComponents(VOID)
 
 /* Called by the trusted Winlogon setup process, on the running target. */
 DWORD WINAPI
-CompleteOsFirstBootConfiguration(VOID)
+CompleteOsFirstBootConfigurationEx(HWND ProgressWindow)
 {
     ITEMSDATA ItemsData = { NULL };
     DWORD Pending = 0, Size = sizeof(Pending), Error;
@@ -949,18 +950,34 @@ CompleteOsFirstBootConfiguration(VOID)
     Size = sizeof(Pending);
     Error = RegGetValueW(HKEY_LOCAL_MACHINE, L"SYSTEM\\Setup",
                          L"OsFirstBootConfigPending", RRF_RT_REG_DWORD, NULL, &Pending, &Size);
-    if (Error || !Pending)
+    if (Error)
         return Error;
+    if (!Pending)
+    {
+        /* SCM defers service-account services on each setup boot. */
+        StartServiceAccountServices();
+        return ERROR_SUCCESS;
+    }
 
     hSysSetupInf = SetupOpenInfFileW(L"syssetup.inf", NULL, INF_STYLE_WIN4, NULL);
     if (hSysSetupInf == INVALID_HANDLE_VALUE)
         return GetLastError();
 
+    if (ProgressWindow)
+        PostMessageW(ProgressWindow, OS_FIRSTBOOT_PROGRESS, 10, 0);
     StartServiceAccountServices();
+    if (ProgressWindow)
+        PostMessageW(ProgressWindow, OS_FIRSTBOOT_PROGRESS, 30, 0);
     StartWow64Registration(NULL);
+    if (ProgressWindow)
+        PostMessageW(ProgressWindow, OS_FIRSTBOOT_PROGRESS, 45, 0);
     Error = RegisterTargetComponents();
     if (!Error)
+    {
+        if (ProgressWindow)
+            PostMessageW(ProgressWindow, OS_FIRSTBOOT_PROGRESS, 85, 0);
         InstallStartMenuItems(&ItemsData);
+    }
     SetupCloseInfFile(hSysSetupInf);
     hSysSetupInf = INVALID_HANDLE_VALUE;
     if (Error)
@@ -968,6 +985,12 @@ CompleteOsFirstBootConfiguration(VOID)
     Pending = 0;
     return RegSetKeyValueW(HKEY_LOCAL_MACHINE, L"SYSTEM\\Setup",
                            L"OsFirstBootConfigPending", REG_DWORD, &Pending, sizeof(Pending));
+}
+
+DWORD WINAPI
+CompleteOsFirstBootConfiguration(VOID)
+{
+    return CompleteOsFirstBootConfigurationEx(NULL);
 }
 
 static BOOL

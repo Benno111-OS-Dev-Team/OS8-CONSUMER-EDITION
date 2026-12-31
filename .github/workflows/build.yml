@@ -335,6 +335,7 @@ jobs:
     # Scheduled builds still seed ccache, but also produce compressed release assets.
     # Package only after this architecture has passed the normal build checks.
     - name: Package nightly release assets
+      if: ${{ github.event_name == 'schedule' || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main')) }}
       env:
         OUTDIR: ${{ steps.configure.outputs.outdir }}
         IMAGE_TAG: ${{ steps.images.outputs.tag }}
@@ -364,7 +365,7 @@ jobs:
         fi
 
     - name: Upload nightly release assets
-      if: ${{ github.event_name == 'schedule' }}
+      if: ${{ github.event_name == 'schedule' || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main')) }}
       uses: actions/upload-artifact@v7
       with:
         name: nightly-${{ steps.images.outputs.tag }}
@@ -376,7 +377,11 @@ jobs:
     # A failed experimental architecture must not prevent a usable nightly.
     # A total build failure produces no release, and failed jobs have no nightly assets.
     needs: [build-linux, media-tool]
-    if: ${{ always() && !cancelled() && github.event_name == 'schedule' && (needs.build-linux.result == 'success' || needs.build-linux.result == 'failure') }}
+    if: ${{ always() && !cancelled() && ((github.event_name == 'schedule' && (needs.build-linux.result == 'success' || needs.build-linux.result == 'failure')) || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main') && needs.build-linux.result == 'success' && needs.media-tool.result == 'success')) }}
+    concurrency:
+      group: os-nightly-publication
+      cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -386,7 +391,7 @@ jobs:
       BUILD_RESULT: ${{ needs.build-linux.result }}
       MEDIA_RESULT: ${{ needs.media-tool.result }}
     steps:
-    - name: Publish daily nightly prerelease
+    - name: Publish nightly prereleases
       shell: bash
       run: |
         set -euo pipefail
@@ -398,14 +403,19 @@ jobs:
         RELEASE="$RUNNER_TEMP/release"
         mkdir -p "$DOWNLOADS" "$RELEASE"
 
-        # Only one published prerelease per date. Never change a stable release.
-        if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,targetCommitish > "$RUNNER_TEMP/existing.json" 2>/dev/null; then
-          jq -e '.isPrerelease' "$RUNNER_TEMP/existing.json" >/dev/null
-          if jq -e '.isDraft == false' "$RUNNER_TEMP/existing.json" >/dev/null; then
-            echo "$TAG is already published; keeping its assets unchanged."
-            exit 0
+        # If a newer successful run has already published, it must never be
+        # replaced by an older build that happened to finish later.
+        ROLLING="$RUNNER_TEMP/rolling.json"
+        if gh release view nightly --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,body,targetCommitish > "$ROLLING" 2>/dev/null; then
+          jq -e '.isPrerelease' "$ROLLING" >/dev/null
+          LAST=$(jq -r '.body | try capture("nightly-run-number: (?<n>[0-9]+)").n // "0"' "$ROLLING")
+          LAST=${LAST:-0}
+          # Resume a draft left by an interrupted attempt of this same run.
+          if jq -e '.isDraft' "$ROLLING" >/dev/null && [[ "$LAST" == "$GITHUB_RUN_NUMBER" ]]; then
+            LAST=0
           fi
-          jq -e --arg sha "$GITHUB_SHA" '.targetCommitish == $sha' "$RUNNER_TEMP/existing.json" >/dev/null
+        else
+          LAST=0
         fi
 
         # Download only the compressed, successful nightly outputs, not the raw
@@ -421,7 +431,7 @@ jobs:
 
         NOTES="$RUNNER_TEMP/nightly-notes.md"
         {
-          printf 'Automated OS nightly build for %s. This is an unsigned development prerelease, not a stable release.\n\n' "$DATE"
+          printf 'Automated OS nightly build for %s. This is a development prerelease, not a stable release.\n\n' "$DATE"
           printf 'Source commit: `%s`\n\n' "$GITHUB_SHA"
           printf 'Build: %s/%s/actions/runs/%s\n\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
           if [[ "$BUILD_RESULT" != success ]]; then
@@ -433,9 +443,60 @@ jobs:
           printf 'Extract the ZIP for your architecture before writing the ISO or IMG to installation media. If an archive is split, concatenate its numbered .part files in order before extracting it. Verify the downloads with SHA256SUMS.txt.\n'
         } > "$NOTES"
 
-        if [[ ! -s "$RUNNER_TEMP/existing.json" ]]; then
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TITLE" --notes-file "$NOTES" --prerelease --draft --latest=false
+        if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+          # Freeze one dated snapshot per scheduled day, even for partial builds.
+          EXISTING="$RUNNER_TEMP/existing.json"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,targetCommitish > "$EXISTING" 2>/dev/null; then
+            jq -e '.isPrerelease' "$EXISTING" >/dev/null
+            if jq -e '.isDraft' "$EXISTING" >/dev/null; then
+              jq -e --arg sha "$GITHUB_SHA" '.targetCommitish == $sha' "$EXISTING" >/dev/null
+            else
+              echo "$TAG is already published; keeping its assets unchanged."
+            fi
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TITLE" --notes-file "$NOTES" --prerelease --draft --latest=false
+            echo '{"isDraft":true}' > "$EXISTING"
+          fi
+          if jq -e '.isDraft' "$EXISTING" >/dev/null; then
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "$RELEASE"/*
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file "$NOTES" --prerelease --draft=false --latest=false
+          fi
         fi
-        # Keep the release in draft until every asset has uploaded successfully.
-        gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "$RELEASE"/*
-        gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file "$NOTES" --prerelease --draft=false --latest=false
+
+        # The rolling release is always a completely successful mainline build.
+        if [[ "$BUILD_RESULT" != success || "$MEDIA_RESULT" != success || "$GITHUB_RUN_NUMBER" -le "$LAST" ]]; then
+          echo "Rolling nightly unchanged (partial or superseded build)."
+          exit 0
+        fi
+
+        # New assets use a run-specific prefix, so the previous nightly stays
+        # downloadable until the new set is fully uploaded. Recalculate checksums.
+        rm "$RELEASE/SHA256SUMS.txt"
+        for file in "$RELEASE"/*; do
+          mv "$file" "$RELEASE/build-$GITHUB_RUN_NUMBER-${file##*/}"
+        done
+        (cd "$RELEASE" && sha256sum -- * > "$RUNNER_TEMP/ROLLING-SHA256SUMS.txt")
+        mv "$RUNNER_TEMP/ROLLING-SHA256SUMS.txt" "$RELEASE/build-$GITHUB_RUN_NUMBER-SHA256SUMS.txt"
+        printf '\n<!-- nightly-run-number: %s -->\n' "$GITHUB_RUN_NUMBER" >> "$NOTES"
+
+        if [[ ! -s "$ROLLING" ]]; then
+          gh release create nightly --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "OS Nightly (latest successful build)" --notes-file "$NOTES" --prerelease --draft --latest=false
+        fi
+        gh release upload nightly --repo "$GITHUB_REPOSITORY" --clobber "$RELEASE"/*
+
+        # GitHub's release target only creates a missing tag. Move this dedicated
+        # rolling prerelease tag explicitly; dated and stable tags are untouched.
+        if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/nightly" >/dev/null 2>&1; then
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/nightly" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+        else
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref=refs/tags/nightly -f sha="$GITHUB_SHA" >/dev/null
+        fi
+        gh release edit nightly --repo "$GITHUB_REPOSITORY" --title "OS Nightly (build $GITHUB_RUN_NUMBER)" --notes-file "$NOTES" --prerelease --draft=false --latest=false
+
+        # Prune old rolling assets only after publishing the complete new set.
+        gh release view nightly --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' |
+          while IFS= read -r name; do
+            if [[ "$name" =~ ^build-[0-9]+- && "$name" != "build-$GITHUB_RUN_NUMBER-"* ]]; then
+              gh release delete-asset nightly "$name" --repo "$GITHUB_REPOSITORY" --yes
+            fi
+          done
