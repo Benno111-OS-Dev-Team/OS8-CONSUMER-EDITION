@@ -3674,6 +3674,7 @@ ChangePos:
     VOID SetDockLuma(double Progress)
     {
         Progress = min(1.0, max(0.0, Progress));
+        const ULONG PreviousLuma = m_DockLuma;
         m_DockLuma = (ULONG)((LONG)m_DockLumaFrom +
                              (LONG)floor(((LONG)m_DockLumaTo - (LONG)m_DockLumaFrom) * Progress + 0.5));
         if (Progress >= 1.0)
@@ -3681,7 +3682,8 @@ ChangePos:
             m_DockLuma = m_DockLumaTo;
             KillTimer(TIMER_ID_DOCKLUMA);
         }
-        ApplyDockLuma();
+        if (m_DockLuma != PreviousLuma || Progress >= 1.0)
+            ApplyDockLuma();
     }
 
     VOID RetargetDockLuma()
