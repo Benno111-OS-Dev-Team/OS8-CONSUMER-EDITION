@@ -38,6 +38,57 @@ static EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL Screen = { .OutputString = MockOutputStri
 static EFI_GUID SerialIoGuid = EFI_SERIAL_IO_PROTOCOL_GUID;
 static EFI_GUID DevicePathGuid = EFI_DEVICE_PATH_PROTOCOL_GUID;
 static EFI_GUID GraphicsOutputGuid = EFI_GRAPHICS_OUTPUT_PROTOCOL_GUID;
+#define TEST_WIDTH 80
+#define TEST_HEIGHT 48
+static BOOLEAN GraphicsEnabled;
+static ULONG GopCalls;
+static EFI_GRAPHICS_OUTPUT_BLT_PIXEL ScreenPixels[TEST_HEIGHT][TEST_WIDTH];
+static EFI_GRAPHICS_OUTPUT_MODE_INFORMATION GraphicsInfo =
+{
+    .HorizontalResolution = TEST_WIDTH,
+    .VerticalResolution = TEST_HEIGHT,
+};
+static EFI_GRAPHICS_OUTPUT_PROTOCOL_MODE GraphicsMode = {.Info = &GraphicsInfo};
+
+static EFI_STATUS EFIAPI
+MockBlt(EFI_GRAPHICS_OUTPUT_PROTOCOL* This, EFI_GRAPHICS_OUTPUT_BLT_PIXEL* Buffer,
+        EFI_GRAPHICS_OUTPUT_BLT_OPERATION Operation, UINTN SourceX, UINTN SourceY,
+        UINTN DestX, UINTN DestY, UINTN Width, UINTN Height, UINTN Delta)
+{
+    UINTN X, Y;
+    (VOID)This;
+    ++GopCalls;
+    assert(DestX + Width <= TEST_WIDTH && DestY + Height <= TEST_HEIGHT);
+    for (Y = 0; Y < Height; ++Y)
+    {
+        for (X = 0; X < Width; ++X)
+        {
+            if (Operation == EfiBltVideoFill)
+                ScreenPixels[DestY + Y][DestX + X] = *Buffer;
+            else if (Operation == EfiBltBufferToVideo)
+                ScreenPixels[DestY + Y][DestX + X] =
+                    Buffer[(SourceY + Y) * Delta / sizeof(*Buffer) + SourceX + X];
+            else if (Operation == EfiBltVideoToVideo)
+                ScreenPixels[DestY + Y][DestX + X] = ScreenPixels[SourceY + Y][SourceX + X];
+            else
+                assert(FALSE);
+        }
+    }
+    return EFI_SUCCESS;
+}
+
+static EFI_GRAPHICS_OUTPUT_PROTOCOL Graphics = {.Blt = MockBlt, .Mode = &GraphicsMode};
+
+static BOOLEAN
+HasWhitePixels(ULONG FirstRow, ULONG LastRow)
+{
+    ULONG X, Y;
+    for (Y = FirstRow; Y < LastRow; ++Y)
+        for (X = 0; X < TEST_WIDTH; ++X)
+            if (ScreenPixels[Y][X].Red)
+                return TRUE;
+    return FALSE;
+}
 static EFI_GUID TextOutputGuid = EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL_GUID;
 static struct
 {
@@ -235,7 +286,11 @@ MockLocateProtocol(
     VOID** Interface)
 {
     (VOID)Registration;
-    (VOID)Interface;
+    if (GraphicsEnabled && memcmp(Protocol, &GraphicsOutputGuid, sizeof(*Protocol)) == 0)
+    {
+        *Interface = &Graphics;
+        return EFI_SUCCESS;
+    }
 
     if (memcmp(Protocol, &GraphicsOutputGuid, sizeof(*Protocol)) == 0 ||
         memcmp(Protocol, &TextOutputGuid, sizeof(*Protocol)) == 0)
@@ -365,6 +420,31 @@ main(
 
     if (argc != 2)
         return 2;
+
+    if (strcmp(argv[1], "verbose-graphics") == 0)
+    {
+        ULONG Before;
+        GraphicsEnabled = TRUE;
+        GlobalSystemTable->ConOut = &Screen;
+        FwVerboseBoot = TRUE;
+        FwDebugEnabled = FALSE;
+        FwDebugPrint("A\r\nB");
+        if (!HasWhitePixels(0, 16) || !HasWhitePixels(16, 32) || ScreenLength)
+            return 1;
+        FwDebugPrint("\nC\nD\nE");
+        if (!HasWhitePixels(0, 16) || !HasWhitePixels(16, 32) || !HasWhitePixels(32, 48))
+            return 1;
+        FwDebugPrint("\fStart");
+        if (!HasWhitePixels(0, 16) || HasWhitePixels(16, 48))
+            return 1;
+        Before = GopCalls;
+        BootServicesExitedFlag = TRUE;
+        FwDebugPrint("must not access firmware");
+        if (Before != GopCalls || ScreenLength || CpPutByteCalls || UdpWrites || LogWrites)
+            return 1;
+        printf("verbose framebuffer, scrolling, reset and exit checks passed\n");
+        return 0;
+    }
 
     if (strcmp(argv[1], "verbose") == 0)
     {

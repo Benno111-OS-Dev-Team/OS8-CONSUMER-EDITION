@@ -23,3 +23,23 @@ OsVerboseBootRequested(PCSTR Options)
     }
     return FALSE;
 }
+
+
+static inline BOOLEAN
+OsVerboseBootRequestedWide(PCWSTR Options, ULONG Chars)
+{
+    ULONG Start, i = 0;
+    while (Options && i < Chars && Options[i])
+    {
+        while (i < Chars && (Options[i] == L' ' || Options[i] == L'\t' || Options[i] == L'/'))
+            ++i;
+        Start = i;
+        while (i < Chars && Options[i] && Options[i] != L' ' && Options[i] != L'\t')
+            ++i;
+        if (i - Start == 11 && !_wcsnicmp(Options + Start, L"VERBOSEBOOT", 11))
+            return TRUE;
+        if (Start == i)
+            break;
+    }
+    return FALSE;
+}

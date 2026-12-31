@@ -39,7 +39,8 @@ typedef enum _BM_UI_ACTION
     BmUiActionStart,
     BmUiActionAdvanced,
     BmUiActionEditOptions,
-    BmUiActionExit
+    BmUiActionExit,
+    BmUiActionDiagnostics
 } BM_UI_ACTION;
 
 BOOLEAN

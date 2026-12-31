@@ -23,6 +23,9 @@ extern EFI_HANDLE GlobalImageHandle;
 extern EFI_SYSTEM_TABLE* GlobalSystemTable;
 extern volatile BOOLEAN BootServicesExitedFlag;
 
+BOOLEAN
+FwBootScreenWrite(_In_ PCSTR Text);
+
 EFI_HANDLE
 FwGetBootDeviceHandle(VOID);
 

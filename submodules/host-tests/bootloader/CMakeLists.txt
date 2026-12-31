@@ -44,10 +44,21 @@ if(NOT CMAKE_HOST_WIN32)
     add_test(NAME bootloader.disk_short_size COMMAND bootloader_disk_short_size)
     set_tests_properties(bootloader.disk_short_size PROPERTIES TIMEOUT 30 ENVIRONMENT ASAN_OPTIONS=detect_leaks=0)
 
+    host_extract(${CMAKE_CURRENT_BINARY_DIR}/usb_diag_write.inc SOURCE ${BOOTLOADER_TEST_ROOT}/bootloader/uefi/uefi.c
+        BLOCKS "#define FW_USB_TEST_BYTES " "#define FW_USB_TEST_CHUNK " FUNCTIONS FwTestBootVolumeWrite)
+    add_executable(bootloader_usb_diag_write t_usb_diag_write.c ${CMAKE_CURRENT_BINARY_DIR}/usb_diag_write.inc)
+    target_compile_features(bootloader_usb_diag_write PRIVATE c_std_11)
+    target_compile_options(bootloader_usb_diag_write PRIVATE -g -O1 -fshort-wchar -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(bootloader_usb_diag_write PRIVATE -fsanitize=address,undefined)
+    target_include_directories(bootloader_usb_diag_write PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+    add_test(NAME bootloader.usb_diag_write COMMAND bootloader_usb_diag_write)
+    set_tests_properties(bootloader.usb_diag_write PROPERTIES TIMEOUT 30 ENVIRONMENT ASAN_OPTIONS=detect_leaks=0)
+
     foreach(writer bootloader_serial_writer bootloader_serial_writer_mirror)
         add_executable(${writer}
             t_serial_writer.c
             ${BOOTLOADER_TEST_ROOT}/bootloader/uefi/serial.c
+            ${BOOTLOADER_TEST_ROOT}/bootloader/uefi/bootscreen.c
             ${BOOTLOADER_TEST_ROOT}/bootloader/arch/x86/comport.c)
         target_compile_definitions(${writer} PRIVATE UEFI_DIRECT_COM1)
         target_compile_features(${writer} PRIVATE c_std_11)
@@ -56,12 +67,14 @@ if(NOT CMAKE_HOST_WIN32)
         target_link_options(${writer} PRIVATE -fsanitize=address,undefined)
         target_include_directories(${writer} PRIVATE
             ${CMAKE_CURRENT_SOURCE_DIR}/serialenv
-            ${BOOTLOADER_TEST_ROOT}/sdk/include/libernt/edk2)
+            ${BOOTLOADER_TEST_ROOT}/sdk/include/libernt/edk2
+            ${BOOTLOADER_TEST_ROOT}/sdk/include)
     endforeach()
     target_compile_definitions(bootloader_serial_writer_mirror PRIVATE UEFI_MIRROR_FIRMWARE_SERIAL)
     add_test(NAME bootloader.serial_writer_mirror COMMAND bootloader_serial_writer_mirror mirror)
     add_test(NAME bootloader.serial_writer_direct COMMAND bootloader_serial_writer direct)
     add_test(NAME bootloader.serial_writer_verbose COMMAND bootloader_serial_writer verbose)
+    add_test(NAME bootloader.serial_writer_verbose_graphics COMMAND bootloader_serial_writer verbose-graphics)
     add_test(NAME bootloader.serial_writer_firmware COMMAND bootloader_serial_writer_mirror firmware)
     add_test(NAME bootloader.serial_writer_mixed COMMAND bootloader_serial_writer mixed)
     add_test(NAME bootloader.serial_writer_dual_firmware COMMAND bootloader_serial_writer_mirror dual-firmware)
@@ -70,7 +83,7 @@ if(NOT CMAKE_HOST_WIN32)
     set_tests_properties(bootloader.serial_writer_silent bootloader.serial_writer_dual_silent
         bootloader.serial_writer_direct bootloader.serial_writer_firmware
         bootloader.serial_writer_mixed bootloader.serial_writer_dual_firmware
-        bootloader.serial_writer_mirror bootloader.serial_writer_verbose PROPERTIES
+        bootloader.serial_writer_mirror bootloader.serial_writer_verbose bootloader.serial_writer_verbose_graphics PROPERTIES
         TIMEOUT 30 ENVIRONMENT ASAN_OPTIONS=detect_leaks=0)
 
     add_executable(bootloader_tegrafb t_tegrafb.c ${BOOTLOADER_TEST_ROOT}/bootloader/board/tegra/tegrafbcore.c)

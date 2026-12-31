@@ -124,6 +124,7 @@ else()
         net/udplog.c
         net/uefinet_hw.c
         uefi/bootlog.c
+        uefi/bootscreen.c
         uefi/platform.c
         uefi/serial.c
         uefi/uefi.c)

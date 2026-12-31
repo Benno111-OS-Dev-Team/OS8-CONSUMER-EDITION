@@ -44,8 +44,9 @@ typedef struct { UINT8 Addr[32]; } EFI_MAC_ADDRESS;
 #define EFI_UNSUPPORTED ((EFI_STATUS)2)
 #define EFI_ERROR(Status) ((Status) != EFI_SUCCESS)
 
-#define EFI_GRAPHICS_OUTPUT_PROTOCOL_GUID \
-    {0x9042A9DE, 0x23DC, 0x4A38, {0x96, 0xFB, 0x7A, 0xDE, 0xD0, 0x80, 0x51, 0x6A}}
+#include <GraphicsOutput.h>
+
+BOOLEAN FwBootScreenWrite(PCSTR Text);
 
 #define ByProtocol 1
 

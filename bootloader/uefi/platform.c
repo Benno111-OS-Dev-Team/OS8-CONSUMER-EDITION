@@ -593,6 +593,7 @@ FwGetTime(
     Time->Hour = EfiTime.Hour;
     Time->Minute = EfiTime.Minute;
     Time->Second = EfiTime.Second;
+    Time->Milliseconds = (CSHORT)(EfiTime.Nanosecond / 1000000);
     return TRUE;
 }
 
@@ -746,9 +747,11 @@ FwStartImage(
     *Cancelled = FALSE;
 
     /* Secure Boot refuses a buffer image without a device path; naming it on the boot device keeps that the image's device */
+    FwBootStatus("Boot manager: resolving firmware image device");
     BootDevice = FwGetBootDeviceHandle();
     if (BootDevice)
         FilePath = UefiFileDevicePath(BootDevice, Path);
+    FwBootStatus("Boot manager: UEFI LoadImage (loading OS loader)");
     Status = UefiLoadImage(FilePath, Image, Size, &Handle);
     if (FilePath)
         BootServices->FreePool(FilePath);
@@ -766,8 +769,10 @@ FwStartImage(
     LoadedImage->LoadOptions = (VOID*)LoadOptions;
     LoadedImage->LoadOptionsSize = (UINT32)((wcslen(LoadOptions) + 1) * sizeof(WCHAR));
 
+    FwBootStatus("Boot manager: closing boot logs");
     UdpLogSuspend();
     BootLogClose();
+    FwBootStatus("Boot manager: UEFI StartImage (entering OS loader)");
     Status = BootServices->StartImage(Handle, NULL, NULL);
     UdpLogResume();
     *Cancelled = (Status == EFI_ABORTED);

@@ -128,6 +128,14 @@ CHECK_PAGED_CODE_RTL(
 
 BOOLEAN FwDebugScreen;
 BOOLEAN FwVerboseBoot;
+BOOLEAN FwBootProgressEnabled;
+
+VOID
+FwBootStatus(_In_ PCSTR Text)
+{
+    if (FwBootProgressEnabled)
+        FwPrint(L"%hs\r\n", Text);
+}
 BOOLEAN FwDebugEnabled = DBG;
 
 ULONG

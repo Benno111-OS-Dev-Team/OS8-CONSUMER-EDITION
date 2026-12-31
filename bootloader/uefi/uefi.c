@@ -64,6 +64,16 @@ FwPrint(
     for (i = 0; Text[i] != UNICODE_NULL; i++)
         Narrow[i] = Text[i] <= 0x7F ? (CHAR)Text[i] : '?';
     Narrow[i] = ANSI_NULL;
+    if (FwBootProgressEnabled && FwBootScreenWrite(Narrow))
+    {
+        if (FwDebugEnabled && !FwVerboseBoot)
+        {
+            UdpLogWrite(Narrow);
+            BootLogWrite(Narrow);
+            UefiSerialMirror(Text);
+        }
+        return;
+    }
     UdpLogWrite(Narrow);
     BootLogWrite(Narrow);
 
@@ -74,7 +84,7 @@ FwPrint(
         return;
     }
 
-    GlobalSystemTable->ConOut->OutputString(GlobalSystemTable->ConOut, (CHAR16*)Text);
+    GlobalSystemTable->ConOut->OutputString(GlobalSystemTable->ConOut, (CHAR16*)(Text + (Text[0] == L'\f')));
     UefiSerialMirror(Text);
 }
 
@@ -507,6 +517,12 @@ FwReadFileChunks(
     while (Done < Size)
     {
         Chunk = min(Size - Done, FW_READ_CHUNK);
+        if (FwBootProgressEnabled && Size > FW_READ_CHUNK)
+        {
+            RtlStringCchPrintfA(Line, RTL_NUMBER_OF(Line), "Reading image: %I64u / %I64u MiB (next read)",
+                                (ULONGLONG)Done >> 20, (ULONGLONG)Size >> 20);
+            FwBootStatus(Line);
+        }
         if (EFI_ERROR(File->Read(File, &Chunk, Data + Done)) || Chunk == 0)
             return FALSE;
 
@@ -559,6 +575,8 @@ FwReadDeviceFile(
             FileInfo.Info.FileSize <= MAXULONG)
         {
             Length = (UINTN)FileInfo.Info.FileSize;
+            if (Length > FW_READ_CHUNK)
+                FwBootStatus("Reading image: allocating buffer for installer file");
             Data = FwAllocatePages(Length);
             if (Data && !FwReadFileChunks(File, Path, Data, Length))
             {
@@ -608,6 +626,118 @@ FwBootVolumeIsWritable(
         }
     }
     return TRUE;
+}
+
+#define FW_USB_TEST_BYTES (4 * 1024 * 1024)
+#define FW_USB_TEST_CHUNK (1024 * 1024)
+
+VOID
+FwTestBootVolumeWrite(VOID)
+{
+    static WCHAR Path[] = L"\\OS8-USB-DIAG.TMP";
+    EFI_HANDLE Device = FwGetBootDeviceHandle();
+    EFI_FILE_PROTOCOL *Root, *File;
+    EFI_STATUS Status;
+    EFI_SIMPLE_FILE_SYSTEM_PROTOCOL* FileSystem;
+    EFI_BOOT_SERVICES* BootServices = GlobalSystemTable->BootServices;
+    TIME_FIELDS Start, End;
+    LARGE_INTEGER StartTime, EndTime;
+    PUCHAR Buffer;
+    ULONG Offset, i;
+    UINTN Length;
+    BOOLEAN Timed, Written = FALSE, Verified = FALSE;
+
+    if (!Device || !FwIsUsbVolume(Device) || !FwBootVolumeIsWritable(Device))
+    {
+        FwPrint(L"Write test skipped: boot volume is read-only or not positively identified as USB.\r\n");
+        return;
+    }
+    if (EFI_ERROR(BootServices->HandleProtocol(Device, &FwFileSystemGuid, (VOID**)&FileSystem)) ||
+        EFI_ERROR(FileSystem->OpenVolume(FileSystem, &Root)))
+    {
+        FwPrint(L"Write test skipped: no accessible firmware filesystem.\r\n");
+        return;
+    }
+
+    Status = Root->Open(Root, &File, Path, EFI_FILE_MODE_READ, 0);
+    if (Status != EFI_NOT_FOUND)
+    {
+        if (Status == EFI_SUCCESS)
+            File->Close(File);
+        FwPrint(L"Write test skipped: temporary path already exists or could not be checked.\r\n");
+        Root->Close(Root);
+        return;
+    }
+
+    Buffer = FwAllocatePages(FW_USB_TEST_CHUNK);
+    if (!Buffer)
+    {
+        FwPrint(L"Write test skipped: insufficient memory.\r\n");
+        Root->Close(Root);
+        return;
+    }
+
+    FwPrint(L"Creating temporary USB file %s...\r\n", Path);
+    Status = Root->Open(Root, &File, Path,
+                        EFI_FILE_MODE_READ | EFI_FILE_MODE_WRITE | EFI_FILE_MODE_CREATE, 0);
+    if (EFI_ERROR(Status))
+    {
+        FwPrint(L"Write test could not create the temporary file (status %I64x).\r\n", (ULONGLONG)Status);
+        goto Done;
+    }
+
+    FwPrint(L"Writing 4 MiB and flushing temporary file...\r\n");
+    Timed = FwGetTime(&Start) && RtlTimeFieldsToTime(&Start, &StartTime);
+    for (Offset = 0; Offset < FW_USB_TEST_BYTES; Offset += FW_USB_TEST_CHUNK)
+    {
+        for (i = 0; i < FW_USB_TEST_CHUNK; ++i)
+            Buffer[i] = (UCHAR)(i ^ (i >> 8) ^ (Offset / FW_USB_TEST_CHUNK));
+        Length = FW_USB_TEST_CHUNK;
+        if (EFI_ERROR(File->Write(File, &Length, Buffer)) || Length != FW_USB_TEST_CHUNK)
+            break;
+    }
+    Written = Offset == FW_USB_TEST_BYTES && !EFI_ERROR(File->Flush(File));
+    Timed = Timed && FwGetTime(&End) && RtlTimeFieldsToTime(&End, &EndTime) &&
+            EndTime.QuadPart > StartTime.QuadPart;
+    if (Written)
+    {
+        if (Timed)
+            FwPrint(L"Average write throughput: %I64u KiB/s (including flush, approximate).\r\n",
+                    ((ULONGLONG)FW_USB_TEST_BYTES * 10000000) / (EndTime.QuadPart - StartTime.QuadPart) / 1024);
+        else
+            FwPrint(L"Write speed unavailable: firmware clock resolution or clock failure.\r\n");
+
+        FwPrint(L"Verifying temporary file contents...\r\n");
+        if (!EFI_ERROR(File->SetPosition(File, 0)))
+        {
+            for (Offset = 0; Offset < FW_USB_TEST_BYTES; Offset += FW_USB_TEST_CHUNK)
+            {
+                Length = FW_USB_TEST_CHUNK;
+                if (EFI_ERROR(File->Read(File, &Length, Buffer)) || Length != FW_USB_TEST_CHUNK)
+                    break;
+                for (i = 0; i < FW_USB_TEST_CHUNK; ++i)
+                {
+                    if (Buffer[i] != (UCHAR)(i ^ (i >> 8) ^ (Offset / FW_USB_TEST_CHUNK)))
+                        break;
+                }
+                if (i != FW_USB_TEST_CHUNK)
+                    break;
+            }
+            Verified = Offset == FW_USB_TEST_BYTES;
+        }
+    }
+
+    FwPrint(Verified ? L"PASS: temporary file written and verified.\r\n" :
+                       L"FAIL: temporary file write, flush, or verification failed.\r\n");
+    FwPrint(L"Removing temporary test file...\r\n");
+    if (File->Delete(File) != EFI_SUCCESS)
+        FwPrint(L"WARNING: temporary file cleanup failed; remove %s manually.\r\n", Path);
+    else
+        FwPrint(L"Temporary file removed.\r\n");
+
+Done:
+    FwFreePages(Buffer, FW_USB_TEST_CHUNK);
+    Root->Close(Root);
 }
 
 BOOLEAN

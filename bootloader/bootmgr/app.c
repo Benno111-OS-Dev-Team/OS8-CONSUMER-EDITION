@@ -79,6 +79,7 @@ BmStartApplication(
         return Started;
     }
 
+    FwBootStatus("Boot manager: resolving OS loader path");
     if (!BcdGetDevice(&Entry->Object, BcdLibraryDevice_ApplicationDevice, &BcdDevice) ||
         !BcdGetString(&Entry->Object, BcdLibraryString_ApplicationPath, Path, RTL_NUMBER_OF(Path)))
     {
@@ -86,6 +87,7 @@ BmStartApplication(
         return FALSE;
     }
 
+    FwBootStatus("Boot manager: reading OS loader from boot media");
     if (BcdDevice.Ramdisk && BcdDevice.RamdiskPath[0] != UNICODE_NULL)
     {
         if (BcdDevice.Type == BcdDeviceBoot)
@@ -122,6 +124,7 @@ BmStartApplication(
         return FALSE;
     }
 
+    FwBootStatus("Boot manager: verifying loader image");
     if (!NT_SUCCESS(RtlImageNtHeaderEx(0, Image, Size, &NtHeaders)) ||
         ((NtHeaders->FileHeader.Machine != IMAGE_FILE_MACHINE_NATIVE) &&
          (NtHeaders->FileHeader.Machine != FwApplicationMachine)) ||
@@ -146,6 +149,7 @@ BmStartApplication(
             FwFreePages(Image, Size);
             return FALSE;
         }
+        FwBootStatus("Boot manager: starting OS loader");
         Started = FwStartImage(Path, Image, Size, Options, Cancelled);
         if (!Started && !*Cancelled)
             FwPrint(L"%s did not start the operating system.\r\n", Path);

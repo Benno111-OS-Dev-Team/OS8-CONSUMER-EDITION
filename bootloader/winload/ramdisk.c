@@ -84,6 +84,9 @@ RdAdvance(
 {
     ULONG Percent;
 
+    if (RdTotalBytes == MAXULONGLONG || RdTotalBytes == 0)
+        return;
+
     RdCopiedBytes = min(RdCopiedBytes + Bytes, RdTotalBytes);
     Percent = (ULONG)(RdCopiedBytes * 100 / RdTotalBytes);
     if (Percent == RdPercent)
@@ -114,8 +117,13 @@ RdRead(
 
         if (Source->Memory)
             RtlCopyMemory(Buffer, Source->Memory + Offset, Chunk);
-        else if (!DkRead(&Source->Device, Offset, Chunk, Buffer))
-            return FALSE;
+        else
+        {
+            if (RdTotalBytes == MAXULONGLONG && Chunk >= RD_READ_CHUNK)
+                FwPrint(L"Reading installation media at byte %I64u...\r\n", Offset);
+            if (!DkRead(&Source->Device, Offset, Chunk, Buffer))
+                return FALSE;
+        }
 
         Buffer += Chunk;
         Offset += Chunk;
@@ -485,6 +493,7 @@ RdCreateVolume(
     RdTotalBytes = PayloadBytes;
     RdCopiedBytes = 0;
     RdPercent = 0;
+    FwBootStatus("RAM disk: loading files (0%)");
     return Fat32WriterInit(&RdWriter, RdBase + VolumeOffset, RdSize - VolumeOffset, &Layout);
 }
 
@@ -838,6 +847,7 @@ RdBuildWimVolume(
     RdTotalBytes = max(File->Size + Payload, 1);
     RdCopiedBytes = 0;
     RdPercent = 0;
+    FwBootStatus("RAM disk: loading files (0%)");
     Build.Image = &Image;
     Build.Status = STATUS_SUCCESS;
     if (!RdStreamWim(File, FileName) ||
@@ -911,14 +921,20 @@ OslBuildRamdisk(
         File.Memory = Image;
         File.Size = ImageSize;
     }
-    else if (Parent.Type == BcdDeviceBoot && FwGetBootMedium(&Medium.Device))
+    else if (Parent.Type == BcdDeviceBoot)
     {
-        Medium.Size = Medium.Device.Length;
-        HaveMedium = RdOpenIso(&Medium, Descriptor);
+        FwBootStatus("RAM disk: locating installation media");
+        if (FwGetBootMedium(&Medium.Device))
+        {
+            FwBootStatus("RAM disk: checking ISO installation media");
+            Medium.Size = Medium.Device.Length;
+            HaveMedium = RdOpenIso(&Medium, Descriptor);
+        }
     }
 
     if (!Image && Path[0] != UNICODE_NULL)
     {
+        FwBootStatus("RAM disk: opening and reading installation image");
         OslTrace("RAM disk: reading %ls", Path);
         if (Parent.Type == BcdDeviceBoot)
             File.Memory = FwReadBootFile(Path, &FileSize);
@@ -927,10 +943,11 @@ OslBuildRamdisk(
 
         File.Size = FileSize;
         OslTrace("RAM disk: %ls is %lu bytes", Path, FileSize);
-        if (!File.Memory &&
-            (!HaveMedium || !RdLoadIsoFile(&Medium, Descriptor, Path, &File)))
+        if (!File.Memory)
         {
-            File.Size = 0;
+            FwBootStatus("RAM disk: attempting direct ISO file read");
+            if (!HaveMedium || !RdLoadIsoFile(&Medium, Descriptor, Path, &File))
+                File.Size = 0;
         }
     }
 
@@ -943,6 +960,7 @@ OslBuildRamdisk(
         return FALSE;
     }
 
+    FwBootStatus("RAM disk: inspecting image and preparing temporary volume");
     if (Path[0] == UNICODE_NULL)
     {
         Payload = 0;

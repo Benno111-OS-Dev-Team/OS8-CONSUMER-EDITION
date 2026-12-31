@@ -377,6 +377,9 @@ UefiDebugScreenPrint(
 {
     PCSTR Next;
 
+    if (FwVerboseBoot && FwBootScreenWrite(Text))
+        return;
+
     if (!BootServicesExitedFlag && GlobalSystemTable && GlobalSystemTable->ConOut)
     {
         CHAR16 Wide[128];

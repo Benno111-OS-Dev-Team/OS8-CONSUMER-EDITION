@@ -474,7 +474,7 @@ BmUiChooseEntry(
         *Selected = 0;
 
     BmUiDrawFrame(Title, L"Choose an operating system to start:", L"ESC=Exit");
-    BmUiPutRow(BMUI_ROW_ADVANCED, L"F8=Startup options    F10=Edit boot options for the selected OS", BMUI_ATTR_NORMAL);
+    BmUiPutRow(BMUI_ROW_ADVANCED, L"F2=USB diagnostics   F8=Startup options   F10=Edit boot options", BMUI_ATTR_NORMAL);
 
     for (;;)
     {
@@ -512,6 +512,9 @@ BmUiChooseEntry(
 
         if (!Extended)
             continue;
+
+        if (Key == KEY_F2)
+            return BmUiActionDiagnostics;
 
         if (Key == KEY_F8)
             return BmUiActionAdvanced;

@@ -7,6 +7,7 @@
 
 #include <bl.h>
 #include <gui.h>
+#include <libernt/verboseboot.h>
 
 #define BM_MAX_ENTRIES     GUI_MAX_ENTRIES
 #define BM_EXTRA_ITEMS     3
@@ -616,11 +617,16 @@ BmCountLiberNTStart(
 {
     CHAR Text[] = BM_BOOT_STATE_TEXT;
     BOOLEAN Exists, Written;
+    BCD_DEVICE OsDevice;
     ULONG Starts;
 
     if (Entry->FirmwareDevice || _wcsicmp(Entry->Id, BM_LIBERNT_ENTRY) != 0 || BmIsUpdateEntry(Entry))
         return Startup;
 
+    if (BcdGetDevice(&Entry->Object, BcdOSLoaderDevice_OSDevice, &OsDevice) && OsDevice.Ramdisk)
+        return Startup;
+
+    FwBootStatus("Boot manager: checking previous startup state");
     Starts = BmReadBootStarts(&Exists);
     if (Starts != 0 && !Startup->LastStartFailed)
     {
@@ -639,6 +645,7 @@ BmCountLiberNTStart(
     }
 
     Text[7] = (CHAR)('0' + min(Starts + 1, BM_BOOT_STATE_MAX));
+    FwBootStatus("Boot manager: recording installed system startup");
     Written = Exists ? FwRewriteBootFile(BM_BOOT_STATE, Text, sizeof(Text) - 1) :
                        FwWriteBootFile(BM_BOOT_STATE, Text, sizeof(Text) - 1);
     if (!Written && FwDebugEnabled)
@@ -722,35 +729,45 @@ static
 VOID
 BmStartEntry(
     _In_ PBM_ENTRY Entry,
-    _In_ PBM_STARTUP Startup)
+    _In_ PBM_STARTUP Startup,
+    _In_ BOOLEAN Graphical)
 {
     BOOLEAN Os8 = !Entry->FirmwareDevice && _wcsicmp(Entry->Id, BM_LIBERNT_ENTRY) == 0;
-    BOOLEAN Verbose = Os8 && Startup->Profile == BM_PROFILE_VERBOSE_BOOT;
+    BOOLEAN Verbose = Os8 && (Startup->Profile == BM_PROFILE_VERBOSE_BOOT ||
+                       (Entry->EditedOptions && OsVerboseBootRequestedWide(Entry->EditedOptions,
+                                                                         (ULONG)wcslen(Entry->EditedOptions))));
     BOOLEAN PreviousDebug = FwDebugEnabled;
     BOOLEAN PreviousScreen = FwDebugScreen;
 
-    if (Os8 && !Verbose)
-        BootUiShowStartupLogo(0, "Starting OS");
-    FbGuiVtbl.UnInitialize();
+    if (Graphical && Os8 && !Verbose)
+        BootUiShowStartupLogo(0, "Preparing to load OS");
     if (Verbose)
     {
         FwVerboseBoot = TRUE;
         FwDebugScreen = TRUE;
         FwDebugEnabled = FALSE;
-        FwDebugPrint("\nOS Boot Manager: verbose startup, loading OS...\n");
     }
-    else if (!Os8)
+    FwBootProgressEnabled = Os8;
+    if (Os8)
+        FwBootStatus(Verbose ? "\fOS Boot Manager: verbose startup - leaving boot menu" :
+                               "\fOS Boot Manager: preparing to load OS");
+    if (Graphical)
+        FbGuiVtbl.UnInitialize();
+    if (!Os8)
         GuiShowFirmwareLogo();
 
+    FwBootStatus("Boot manager: menu closed, preparing selected entry");
     BmStartSelectedApplication(Entry, Startup);
 
+    FwBootProgressEnabled = FALSE;
     if (Verbose)
     {
         FwVerboseBoot = FALSE;
         FwDebugScreen = PreviousScreen;
         FwDebugEnabled = PreviousDebug;
     }
-    GuiInitialize();
+    if (Graphical)
+        GuiInitialize();
 }
 
 static
@@ -786,7 +803,7 @@ BmStartupOptions(VOID)
     PBM_ENTRY Entry;
 
     if (BmChooseStartup(TRUE, &Startup, &Entry))
-        BmStartEntry(Entry, &Startup);
+        BmStartEntry(Entry, &Startup, TRUE);
 }
 
 static
@@ -803,12 +820,158 @@ BmRestartMenu(VOID)
     }
 }
 
+#define BM_USB_READ_BYTES (32 * 1024 * 1024)
+#define BM_USB_READ_CHUNK (1024 * 1024)
+
+static
+VOID
+BmTestDiskRead(
+    _In_ PDK_DEVICE Disk)
+{
+    TIME_FIELDS Start, End;
+    LARGE_INTEGER StartTime, EndTime;
+    ULONG Length, Chunk, Done = 0;
+    PVOID Buffer;
+    BOOLEAN Timed;
+
+    if (!Disk->Firmware || Disk->BlockSize == 0 || Disk->BlockSize > BM_USB_READ_CHUNK)
+    {
+        FwPrint(L"Read test unavailable: no accessible block device.\r\n");
+        return;
+    }
+    Length = (ULONG)min(Disk->Length, (ULONGLONG)BM_USB_READ_BYTES);
+    Length -= Length % Disk->BlockSize;
+    Chunk = BM_USB_READ_CHUNK - BM_USB_READ_CHUNK % Disk->BlockSize;
+    if (!Length)
+    {
+        FwPrint(L"Read test unavailable: empty or inaccessible media.\r\n");
+        return;
+    }
+
+    Buffer = FwAllocatePages(Chunk);
+    if (!Buffer)
+    {
+        FwPrint(L"Read test unavailable: insufficient memory.\r\n");
+        return;
+    }
+    FwPrint(L"Read test: %lu MiB maximum, no disk writes.\r\n", Length >> 20);
+    Timed = FwGetTime(&Start) && RtlTimeFieldsToTime(&Start, &StartTime);
+    while (Done < Length)
+    {
+        ULONG Size = min(Length - Done, Chunk);
+        if (Done == 0 || Done % (4 * BM_USB_READ_CHUNK) == 0)
+            FwPrint(L"Reading offset %lu of %lu bytes...\r\n", Done, Length);
+        if (!DkRead(Disk, Done, Size, Buffer))
+        {
+            FwPrint(L"FAIL: read failed at byte %lu (media may be unreadable).\r\n", Done);
+            break;
+        }
+        Done += Size;
+    }
+    Timed = Timed && FwGetTime(&End) && RtlTimeFieldsToTime(&End, &EndTime) &&
+            EndTime.QuadPart > StartTime.QuadPart;
+    FwFreePages(Buffer, Chunk);
+
+    if (Done == Length)
+        FwPrint(L"PASS: %lu bytes read through the OS boot block-device path.\r\n", Done);
+    if (Done && Timed)
+        FwPrint(L"Average read throughput: %I64u KiB/s (approximate).\r\n",
+                ((ULONGLONG)Done * 10000000) / (EndTime.QuadPart - StartTime.QuadPart) / 1024);
+    else if (Done)
+        FwPrint(L"Read speed unavailable: firmware clock resolution or clock failure.\r\n");
+}
+
+static
+VOID
+BmUsbDiagnostics(_In_ BOOLEAN Graphical)
+{
+    PCSTR Items[] = {"Test boot media (read only)", "Test boot USB (read + temporary file write)",
+                     "Test detected USB disks (read only)", "Back"};
+    PCSTR Descriptions[] = {"Read boot media and verify BCD access.", "Write and verify a new test file on the boot USB; delete it afterward.",
+                            "Read firmware-identified USB disks without writing.", "Return to the boot menu."};
+    PCSTR Confirm[] = {"Cancel", "Run temporary file test"};
+    PCSTR ConfirmDescriptions[] = {"Do not write anything.", "Only a new file on a writable UEFI USB filesystem is used."};
+    DK_DEVICE Disk;
+    ULONG Selected, Choice, Index, Size, Found = 0;
+    BOOLEAN Xhci;
+    PVOID Data;
+
+    if (!(Graphical ? UiDisplayMenu("USB diagnostics", "Tests firmware access; not installed OS USB drivers.",
+                                    Items, RTL_NUMBER_OF(Items), 0, -1, &Selected, TRUE, NULL, NULL) :
+                      BmUiStartupSettings(Items, Descriptions, RTL_NUMBER_OF(Items), &Selected)) || Selected == 3)
+        return;
+
+    if (Selected == 1 &&
+        (!(Graphical ? UiDisplayMenu("Write test uses a new file on the boot USB only", "No raw-sector writes or existing files changed.",
+                                     Confirm, RTL_NUMBER_OF(Confirm), 0, -1, &Choice, TRUE, NULL, NULL) :
+                       BmUiStartupSettings(Confirm, ConfirmDescriptions, RTL_NUMBER_OF(Confirm), &Choice)) || Choice != 1))
+        return;
+
+    if (Graphical)
+        BootUiShowStartupLogo(0, "Starting USB diagnostics");
+    else
+        BmUiShutdown();
+    FwBootProgressEnabled = TRUE;
+    FwBootStatus("\fOS Boot Manager: USB diagnostics");
+    if (Graphical)
+        FbGuiVtbl.UnInitialize();
+
+    if (Selected == 2)
+    {
+        FwPrint(L"Enumerating firmware-visible disks...\r\n");
+        for (Index = 0; Index < BM_MAX_VOLUMES && FwGetDisk(Index, &Disk); ++Index)
+        {
+            if (!FwIsUsbDisk(&Disk, &Xhci))
+                continue;
+            ++Found;
+            FwPrint(L"USB disk %lu (%I64u MiB; %hs controller)\r\n", Index, Disk.Length >> 20,
+                    Xhci ? "xHCI" : "non-xHCI or unknown");
+            BmTestDiskRead(&Disk);
+        }
+        if (!Found)
+            FwPrint(L"No USB-identified disks found. Try the boot media test.\r\n");
+    }
+    else
+    {
+        FwPrint(L"Locating boot medium...\r\n");
+        if (FwGetBootMedium(&Disk) || FwGetBootDevice(&Disk))
+        {
+            FwPrint(L"Boot medium: %I64u MiB, %lu byte blocks; USB identification: %hs\r\n",
+                    Disk.Length >> 20, Disk.BlockSize, FwIsUsbDisk(&Disk, &Xhci) ? "yes" : "unknown");
+            BmTestDiskRead(&Disk);
+        }
+        else
+            FwPrint(L"Boot medium block interface unavailable.\r\n");
+
+        FwPrint(L"Testing boot configuration file access...\r\n");
+        Data = FwReadBootFile(BmStorePath, &Size);
+        if (Data)
+        {
+            FwPrint(L"PASS: boot configuration read (%lu bytes).\r\n", Size);
+            FwFreePages(Data, Size);
+        }
+        else
+            FwPrint(L"Boot configuration could not be read from the boot volume.\r\n");
+
+        if (Selected == 1)
+            FwTestBootVolumeWrite();
+    }
+
+    FwPrint(L"These results describe the firmware/bootloader path, not native USB drivers.\r\n"
+             L"Press any key to return to the menu.\r\n");
+    if (FwReadKey() == KEY_EXTENDED)
+        FwReadKey();
+    FwBootProgressEnabled = FALSE;
+    if (Graphical)
+        GuiInitialize();
+}
+
 static
 VOID
 BmSettingsMenu(VOID)
 {
-    PCSTR Items[3];
-    ULONG Count, Selected = 0, FirmwareIndex, RestartIndex, BackIndex;
+    PCSTR Items[4];
+    ULONG Count, Selected = 0, FirmwareIndex, UsbIndex, RestartIndex, BackIndex;
 
     for (;;)
     {
@@ -820,6 +983,8 @@ BmSettingsMenu(VOID)
             Items[Count++] = "UEFI firmware settings";
         }
 
+        UsbIndex = Count;
+        Items[Count++] = "USB diagnostics";
         RestartIndex = Count;
         Items[Count++] = "Restart";
         BackIndex = Count;
@@ -833,6 +998,8 @@ BmSettingsMenu(VOID)
 
         if (Selected == FirmwareIndex)
             FwBootToFirmware();
+        else if (Selected == UsbIndex)
+            BmUsbDiagnostics(TRUE);
         else if (Selected == RestartIndex)
             BmRestartMenu();
     }
@@ -861,7 +1028,7 @@ BmMenuKeyFilter(
                 return FALSE;
             Entry = BmEntries[SelectedMenuItem];
             if (BmEditBootOptions(TRUE, &Entry, EditedOptions))
-                BmStartEntry(&Entry, &Startup);
+                BmStartEntry(&Entry, &Startup, TRUE);
             return TRUE;
 
         case KEY_F2:
@@ -923,7 +1090,7 @@ BmRunGuiMenu(
 
         BmSelected = Item;
         RtlZeroMemory(&Startup, sizeof(Startup));
-        BmStartEntry(&BmEntries[BmSelected], &Startup);
+        BmStartEntry(&BmEntries[BmSelected], &Startup, TRUE);
     }
 }
 
@@ -945,7 +1112,7 @@ BmRunTextMenu(
     if (Timeout >= 0 && !BmUiWaitForKey(Timeout, &EditRequested))
     {
         RtlZeroMemory(&Startup, sizeof(Startup));
-        BmStartSelectedApplication(&BmEntries[BmSelected], &Startup);
+        BmStartEntry(&BmEntries[BmSelected], &Startup, FALSE);
     }
 
     Timeout = -1;
@@ -980,6 +1147,11 @@ BmRunTextMenu(
                 BmUiShutdown();
                 return;
 
+            case BmUiActionDiagnostics:
+                BmUsbDiagnostics(FALSE);
+                BmUiShutdown();
+                continue;
+
             case BmUiActionAdvanced:
                 if (!BmChooseStartup(FALSE, &Startup, &Entry))
                 {
@@ -996,8 +1168,7 @@ BmRunTextMenu(
 
         Timeout = -1;
         BmUiShutdown();
-        GuiShowFirmwareLogo();
-        BmStartSelectedApplication(Entry, &Startup);
+        BmStartEntry(Entry, &Startup, FALSE);
     }
 }
 

@@ -59,6 +59,12 @@ int main(void)
     };
     ULONG i;
 
+    CHECK(OsVerboseBootRequestedWide(L"MININT /verboseboot", 19));
+    CHECK(!OsVerboseBootRequestedWide(L"MININT VERBOSEBOOTX", 19));
+    CHECK(!OsVerboseBootRequestedWide(L"VERBOSEBOOT", 10));
+    CHECK(OsVerboseBootRequestedWide(L"VERBOSEBOOT", 11));
+    CHECK(!OsVerboseBootRequestedWide(NULL, 11));
+
     for (i = 0; i < RTL_NUMBER_OF(Stored); i++)
     {
         Choose(0, Stored[i]);

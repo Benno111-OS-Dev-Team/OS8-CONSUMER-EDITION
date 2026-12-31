@@ -36,6 +36,10 @@ FwFree(
 
 extern BOOLEAN FwDebugScreen;
 extern BOOLEAN FwVerboseBoot;
+extern BOOLEAN FwBootProgressEnabled;
+
+VOID
+FwBootStatus(_In_ PCSTR Text);
 
 VOID
 FwPrint(
@@ -46,6 +50,9 @@ PVOID
 FwReadBootFile(
     _In_ PCWSTR Path,
     _Out_ PULONG Size);
+
+VOID
+FwTestBootVolumeWrite(VOID);
 
 BOOLEAN
 FwWriteBootFile(

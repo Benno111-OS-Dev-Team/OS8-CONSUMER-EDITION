@@ -125,7 +125,12 @@ OslCheckEarlyStartup(VOID)
         while (i < Chars && Options[i] && Options[i] != L' ') ++i;
         if (i - Start >= RTL_NUMBER_OF(BM_LOAD_OPTIONS_PREFIX) - 1 &&
             !_wcsnicmp(&Options[Start], BM_LOAD_OPTIONS_PREFIX, RTL_NUMBER_OF(BM_LOAD_OPTIONS_PREFIX) - 1))
+        {
+            ULONG Prefix = RTL_NUMBER_OF(BM_LOAD_OPTIONS_PREFIX) - 1;
+            if (OsVerboseBootRequestedWide(Options + Start + Prefix, Chars - Start - Prefix))
+                OslEnableVerboseBoot();
             break;
+        }
         if (i - Start > OSL_STARTUP_PREFIX_CHARS &&
             !_wcsnicmp(&Options[Start], BM_STARTUP_OPTION, OSL_STARTUP_PREFIX_CHARS))
         {
@@ -477,6 +482,7 @@ OslMain(VOID)
     UNICODE_STRING EntryId;
     SIZE_T Length;
 
+    FwBootStatus("OS Loader: selecting boot entry and reading configuration");
     OslTrace("OS loader: selecting the boot entry");
     Entry = OslSelectEntry();
     if (!Entry)
@@ -539,6 +545,7 @@ OslMain(VOID)
 
     OslTrace("OS loader: system root %s, options %s", SystemRoot, FwVerboseBoot ? "(hidden)" : Debugger == KdBootWinDbgNet ? "(KDNET)" : Options);
 
+    FwBootStatus("OS Loader: preparing firmware network adapters");
     FwPrepareNetworkAdapters();
 
     if (OslParameters.OsDevice.Ramdisk)
@@ -610,6 +617,7 @@ OslMain(VOID)
 
     LoaderBlock->ConfigurationRoot = OslBuildConfigurationTree(LoaderBlock);
 
+    FwBootStatus("OS Loader: loading system registry and kernel files");
     OslTrace("OS loader: loading the SYSTEM hive");
     if (!OslLoadSystemHive(LoaderBlock, &OsDevice, SystemRoot))
     {
@@ -665,6 +673,7 @@ OslMain(VOID)
         return;
     }
 
+    FwBootStatus("OS Loader: loading boot drivers");
     OslTrace("OS loader: loading the boot drivers");
     if (!OslLoadBootDrivers(LoaderBlock, &OsDevice, SystemRoot))
     {
@@ -680,6 +689,7 @@ OslMain(VOID)
         return;
     }
 
+    FwBootStatus("Starting OS: preparing kernel address space and firmware handoff");
     OslTrace("OS loader: preparing the kernel address space");
     if (!OslArchPrepareHandoff(LoaderBlock))
     {
@@ -717,7 +727,10 @@ BlMain(VOID)
 {
     PUCHAR Stack;
 
+    FwBootProgressEnabled = TRUE;
+    FwBootStatus("\fOS Loader: entered loader - reading startup options");
     OslCheckEarlyStartup();
+    FwBootStatus("OS Loader: describing platform and memory");
     FwDebugAnnounce("OS Loader", FALSE);
     OslTrace("OS loader: describing the platform");
     OslArchInitialize();

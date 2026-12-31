@@ -338,6 +338,7 @@ UefiLeaveBootServices(VOID)
     EFI_STATUS FirstRefusal = EFI_SUCCESS;
     ULONG Retry;
 
+    FwBootStatus("Starting OS: leaving UEFI boot services for kernel entry");
     UdpLogClose();
     BootLogClose();
     for (Retry = 0; Retry < UEFI_MAP_RETRIES; Retry++)

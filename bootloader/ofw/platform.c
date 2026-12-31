@@ -843,6 +843,12 @@ FwRewriteBootFile(
     return FALSE;
 }
 
+VOID
+FwTestBootVolumeWrite(VOID)
+{
+    FwPrint(L"Write test skipped: safe temporary-file testing is only available on a writable UEFI USB filesystem.\r\n");
+}
+
 BOOLEAN
 FwWriteBootFile(
     _In_ PCWSTR Path,
