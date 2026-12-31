@@ -331,3 +331,112 @@ jobs:
 
     - name: Check build dependencies
       run: python3 sdk/tools/depcheck.py ${{steps.configure.outputs.outdir}} --mode depfiles --nested --fail-on-gaps
+
+    # Scheduled builds still seed ccache, but also produce compressed release assets.
+    # Package only after this architecture has passed the normal build checks.
+    - name: Package nightly release assets
+      if: ${{ github.event_name == 'schedule' }}
+      env:
+        OUTDIR: ${{ steps.configure.outputs.outdir }}
+        IMAGE_TAG: ${{ steps.images.outputs.tag }}
+        ARCH: ${{ matrix.arch }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p "$RUNNER_TEMP/nightly"
+        pack() {
+          local input="$1" name="$2" archive="$RUNNER_TEMP/nightly/$2.zip"
+          # The installed disk images can be 4 GiB; release assets are limited
+          # to 2 GiB each. Compress once, splitting only if still too large.
+          zip -q -1 -j "$archive" "$input"
+          if (( $(stat -c %s "$archive") >= 2000000000 )); then
+            split -b 1900M -d -a 3 "$archive" "$archive.part"
+            rm "$archive"
+          fi
+        }
+        if [[ "$LIVE_CD" == true && ( "$BUILD_TYPE" != debug || "$ARCH" == i386 ) ]]; then
+          pack "$OUTDIR/OS8-$IMAGE_TAG.iso" "OS8-$IMAGE_TAG.iso"
+        fi
+        if [[ "$LIVE_CD" != true || "$BUILD_TYPE" == debug || "$ARCH" == i386 ]]; then
+          pack "$OUTDIR/OS8.img" "OS8-$IMAGE_TAG.img"
+        fi
+        if [[ "$ARCH" == amd64 && "$BUILD_TYPE" == debug ]]; then
+          pack "$OUTDIR/bootloader/image/OS8.img" "OS8-Mac-$IMAGE_TAG.img"
+        fi
+
+    - name: Upload nightly release assets
+      if: ${{ github.event_name == 'schedule' }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: nightly-${{ steps.images.outputs.tag }}
+        path: ${{ runner.temp }}/nightly/
+        compression-level: 0
+        if-no-files-found: error
+
+  publish-nightly:
+    # A failed experimental architecture must not prevent a usable nightly.
+    # A total build failure produces no release, and failed jobs have no nightly assets.
+    needs: [build-linux, media-tool]
+    if: ${{ always() && !cancelled() && github.event_name == 'schedule' && (needs.build-linux.result == 'success' || needs.build-linux.result == 'failure') }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUILD_RESULT: ${{ needs.build-linux.result }}
+      MEDIA_RESULT: ${{ needs.media-tool.result }}
+    steps:
+    - name: Publish daily nightly prerelease
+      shell: bash
+      run: |
+        set -euo pipefail
+        # Derive the date from the scheduled run, not the time the build finishes.
+        DATE=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq '.created_at[0:10]')
+        TAG="nightly-$DATE"
+        TITLE="OS Nightly $DATE"
+        DOWNLOADS="$RUNNER_TEMP/downloads"
+        RELEASE="$RUNNER_TEMP/release"
+        mkdir -p "$DOWNLOADS" "$RELEASE"
+
+        # Only one published prerelease per date. Never change a stable release.
+        if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,targetCommitish > "$RUNNER_TEMP/existing.json" 2>/dev/null; then
+          jq -e '.isPrerelease' "$RUNNER_TEMP/existing.json" >/dev/null
+          if jq -e '.isDraft == false' "$RUNNER_TEMP/existing.json" >/dev/null; then
+            echo "$TAG is already published; keeping its assets unchanged."
+            exit 0
+          fi
+          jq -e --arg sha "$GITHUB_SHA" '.targetCommitish == $sha' "$RUNNER_TEMP/existing.json" >/dev/null
+        fi
+
+        # Download only the compressed, successful nightly outputs, not the raw
+        # 4 GiB disk images or unrelated cache and signing artifacts.
+        gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern 'nightly-*' --dir "$DOWNLOADS"
+        find "$DOWNLOADS" -type f \( -name '*.zip' -o -name '*.zip.part[0-9][0-9][0-9]' \) -exec mv -t "$RELEASE" {} +
+        find "$RELEASE" -maxdepth 1 -type f -name 'OS8-*' -print -quit | grep -q .
+        if [[ "$MEDIA_RESULT" == success ]]; then
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name OS8-media-tool --dir "$RELEASE"
+        fi
+        (cd "$RELEASE" && sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS.txt")
+        mv "$RUNNER_TEMP/SHA256SUMS.txt" "$RELEASE/"
+
+        NOTES="$RUNNER_TEMP/nightly-notes.md"
+        {
+          printf 'Automated OS nightly build for %s. This is an unsigned development prerelease, not a stable release.\n\n' "$DATE"
+          printf 'Source commit: `%s`\n\n' "$GITHUB_SHA"
+          printf 'Build: %s/%s/actions/runs/%s\n\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+          if [[ "$BUILD_RESULT" != success ]]; then
+            printf '**Partial nightly:** one or more architecture jobs failed. Only successful image packages are included.\n\n'
+          fi
+          if [[ "$MEDIA_RESULT" != success ]]; then
+            printf 'The standalone USB media tool did not pass its build checks and is not included.\n\n'
+          fi
+          printf 'Extract the ZIP for your architecture before writing the ISO or IMG to installation media. If an archive is split, concatenate its numbered .part files in order before extracting it. Verify the downloads with SHA256SUMS.txt.\n'
+        } > "$NOTES"
+
+        if [[ ! -s "$RUNNER_TEMP/existing.json" ]]; then
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TITLE" --notes-file "$NOTES" --prerelease --draft --latest=false
+        fi
+        # Keep the release in draft until every asset has uploaded successfully.
+        gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "$RELEASE"/*
+        gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file "$NOTES" --prerelease --draft=false --latest=false
