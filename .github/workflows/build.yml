@@ -335,7 +335,6 @@ jobs:
     # Scheduled builds still seed ccache, but also produce compressed release assets.
     # Package only after this architecture has passed the normal build checks.
     - name: Package nightly release assets
-      if: ${{ github.event_name == 'schedule' }}
       env:
         OUTDIR: ${{ steps.configure.outputs.outdir }}
         IMAGE_TAG: ${{ steps.images.outputs.tag }}
