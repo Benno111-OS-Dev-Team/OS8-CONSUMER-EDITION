@@ -607,6 +607,62 @@ RunInThread(ULONG Index)
     CloseHandle(Thread);
 }
 
+static VOID
+TestPublicLanguageApiParity(HMODULE Kernel32)
+{
+    static const struct
+    {
+        PCSTR Name;
+        DWORD Flags;
+    } Cases[] =
+    {
+        { "GetThreadPreferredUILanguages", MUI_LANGUAGE_NAME },
+        { "GetThreadPreferredUILanguages", MUI_LANGUAGE_ID },
+        { "GetThreadPreferredUILanguages", MUI_LANGUAGE_NAME | MUI_THREAD_LANGUAGES },
+        { "GetThreadPreferredUILanguages", MUI_LANGUAGE_NAME | MUI_MERGE_SYSTEM_FALLBACK | MUI_MERGE_USER_FALLBACK },
+        { "GetSystemPreferredUILanguages", MUI_LANGUAGE_NAME },
+        { "GetSystemPreferredUILanguages", MUI_LANGUAGE_ID | MUI_MACHINE_LANGUAGE_SETTINGS },
+    };
+    HMODULE KernelBase = LoadLibraryW(L"kernelbase.dll");
+    ULONG Index;
+
+    if (!KernelBase)
+    {
+        skip("kernelbase.dll not available\n");
+        return;
+    }
+
+    for (Index = 0; Index < _countof(Cases); ++Index)
+    {
+        PFN_GETTHREADPREFERREDUILANGUAGES K32, KBase;
+        WCHAR Left[512], Right[512];
+        ULONG LeftCount = 0, RightCount = 0, LeftSize = 0, RightSize = 0;
+        BOOL LeftOk, RightOk;
+
+        K32 = (PFN_GETTHREADPREFERREDUILANGUAGES)GetProcAddress(Kernel32, Cases[Index].Name);
+        KBase = (PFN_GETTHREADPREFERREDUILANGUAGES)GetProcAddress(KernelBase, Cases[Index].Name);
+        ok(K32 && KBase, "%s missing export\n", Cases[Index].Name);
+        if (!K32 || !KBase)
+            continue;
+
+        LeftOk = K32(Cases[Index].Flags, &LeftCount, NULL, &LeftSize);
+        RightOk = KBase(Cases[Index].Flags, &RightCount, NULL, &RightSize);
+        ok(LeftOk && RightOk, "%s flags %lx size query failed\n", Cases[Index].Name, Cases[Index].Flags);
+        ok(LeftCount == RightCount && LeftSize == RightSize,
+           "%s flags %lx size or count differs: %lu/%lu vs %lu/%lu\n", Cases[Index].Name, Cases[Index].Flags,
+           LeftCount, LeftSize, RightCount, RightSize);
+        if (!LeftOk || !RightOk || LeftSize > _countof(Left) || RightSize > _countof(Right))
+            continue;
+
+        LeftOk = K32(Cases[Index].Flags, &LeftCount, Left, &LeftSize);
+        RightOk = KBase(Cases[Index].Flags, &RightCount, Right, &RightSize);
+        ok(LeftOk && RightOk && LeftSize == RightSize && LeftCount == RightCount &&
+           !memcmp(Left, Right, LeftSize * sizeof(WCHAR)),
+           "%s flags %lx returned different language lists\n", Cases[Index].Name, Cases[Index].Flags);
+    }
+    FreeLibrary(KernelBase);
+}
+
 START_TEST(ThreadPreferredUILanguages)
 {
     HMODULE Kernel32 = GetModuleHandleW(L"kernel32.dll");
@@ -628,6 +684,7 @@ START_TEST(ThreadPreferredUILanguages)
         return;
     }
 
+    TestPublicLanguageApiParity(Kernel32);
     RunInThread(0);
     RunInThread(1);
     RunInThread(2);

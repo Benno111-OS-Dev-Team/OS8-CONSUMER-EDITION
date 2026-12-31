@@ -6,3 +6,4 @@ How the larger LiberNT applications are built inside.
 - [Installation media upgrades](media-upgrade.md)
 - [EXT4 data partition formatting](ext4-data-format.md)
 - [OS desktop shell](desktop-shell.md)
+- [Browser compatibility](browser-compatibility.md)
