@@ -723,13 +723,13 @@ BcdCreateElementKey(
     if (Cell != HCELL_NIL)
         return Cell;
 
-    ParentNode = HvGetCell(Hive, Parent);
+    ParentNode = (PCM_KEY_NODE)HvGetCell(Hive, Parent);
     if (!ParentNode || ParentNode->Security == HCELL_NIL ||
         !HvMarkCellDirty(Hive, Parent, FALSE) ||
         !HvMarkCellDirty(Hive, ParentNode->Security, FALSE))
         return HCELL_NIL;
 
-    Security = HvGetCell(Hive, ParentNode->Security);
+    Security = (PCM_KEY_SECURITY)HvGetCell(Hive, ParentNode->Security);
     if (!Security || Security->Signature != CM_KEY_SECURITY_SIGNATURE ||
         Security->ReferenceCount == MAXULONG)
         return HCELL_NIL;
@@ -738,7 +738,7 @@ BcdCreateElementKey(
     if (Cell == HCELL_NIL)
         return HCELL_NIL;
 
-    Node = HvGetCell(Hive, Cell);
+    Node = (PCM_KEY_NODE)HvGetCell(Hive, Cell);
     if (!Node)
         return HCELL_NIL;
     RtlZeroMemory(Node, FIELD_OFFSET(CM_KEY_NODE, Name) + Length);
@@ -784,7 +784,7 @@ BcdSetWindowsElement(
     if (Key == HCELL_NIL || !HvMarkCellDirty(Hive, Key, FALSE))
         return FALSE;
 
-    Node = HvGetCell(Hive, Key);
+    Node = (PCM_KEY_NODE)HvGetCell(Hive, Key);
     if (!Node)
         return FALSE;
     RtlInitUnicodeString(&String, ValueName);
@@ -797,7 +797,7 @@ BcdSetWindowsElement(
                               Stable, HCELL_NIL);
         if (Cell == HCELL_NIL)
             return FALSE;
-        Value = HvGetCell(Hive, Cell);
+        Value = (PCM_KEY_VALUE)HvGetCell(Hive, Cell);
         if (!Value)
             return FALSE;
         RtlZeroMemory(Value, FIELD_OFFSET(CM_KEY_VALUE, Name) + NameLength);
@@ -809,7 +809,7 @@ BcdSetWindowsElement(
     }
     else
     {
-        Value = HvGetCell(Hive, Cell);
+        Value = (PCM_KEY_VALUE)HvGetCell(Hive, Cell);
         if (!Value || Value->Type != Type || !HvMarkCellDirty(Hive, Cell, FALSE))
             return FALSE;
 
