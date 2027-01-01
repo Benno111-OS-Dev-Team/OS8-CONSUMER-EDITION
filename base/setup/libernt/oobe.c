@@ -13,12 +13,15 @@
 #include <ntsam.h>
 #include <ntsecapi.h>
 #include <winsvc.h>
+#include <cfgmgr32.h>
 #include <ntstatus.h>
 #include <userenv.h>
 
 #include <libernt/pkgqueue.h>
 #include <libernt/inputlanguage.h>
 #include <libernt/firstboot.h>
+#include <dll/newdevp.h>
+#include <umpnpmgr/pnpsetup.h>
 #include <libernt/drivers/bootvid/startup_layout.h>
 #include "oobe.h"
 #include "resource.h"
@@ -70,6 +73,15 @@ static const SETUP_PAGE_INFO FirstBootPages[] =
 #define FIRSTBOOT_RESTART_KEY L"SYSTEM\\Setup\\OsFirstBootRestartPending"
 #define FIRSTBOOT_CONFIG_COMMAND L"%SystemRoot%\\system32\\oobe\\oobe.exe /firstboot-config"
 #define FIRSTBOOT_GUI_COMMAND L"%SystemRoot%\\system32\\oobe\\oobe.exe /firstboot"
+#define FIRSTBOOT_DRIVER_STATE L"OsFirstBootDriverUpdateState"
+#define FIRSTBOOT_DRIVERS_CHECKED 1
+#define FIRSTBOOT_DRIVERS_RESTART 2
+#define FIRSTBOOT_DRIVER_WAIT_MS 60000
+#define PM_DRIVER_PROGRESS (WM_APP + 0x222)
+
+static BOOL FirstBootDriverMode;
+static BOOL FirstBootDriverRestartRequired;
+static WCHAR FirstBootDriverActivity[160];
 
 static ULONG FirstBootLogoPixels[216 * 180];
 static UINT FirstBootProgress;
@@ -112,6 +124,126 @@ FirstBootConfigureThread(LPVOID Parameter)
     if (SUCCEEDED(Com))
         CoUninitialize();
     PostMessageW((HWND)Parameter, PM_INSTALL_DONE, Error, 0);
+    return Error;
+}
+
+/* PnP's per-boot setup gate is held until setup authorizes device
+ * installation. Release it and let the normal missing-driver queue drain
+ * before attempting upgrades, rather than racing that queue. */
+static DWORD
+PrepareFirstBootDevices(VOID)
+{
+    SC_HANDLE Manager, Service;
+    SERVICE_STATUS Status;
+    DWORD Wait;
+
+    Manager = OpenSCManagerW(NULL, NULL, SC_MANAGER_CONNECT);
+    if (!Manager)
+        return GetLastError();
+
+    Service = OpenServiceW(Manager, L"PlugPlay", SERVICE_USER_DEFINED_CONTROL);
+    if (!Service)
+    {
+        DWORD Error = GetLastError();
+        CloseServiceHandle(Manager);
+        return Error;
+    }
+
+    if (!ControlService(Service, PNP_CONTROL_SETUP_DEVICES_READY, &Status))
+    {
+        DWORD Error = GetLastError();
+        CloseServiceHandle(Service);
+        CloseServiceHandle(Manager);
+        return Error;
+    }
+    CloseServiceHandle(Service);
+    CloseServiceHandle(Manager);
+
+    Wait = CMP_WaitNoPendingInstallEvents(FIRSTBOOT_DRIVER_WAIT_MS);
+    if (Wait == WAIT_OBJECT_0)
+        return ERROR_SUCCESS;
+    return Wait == WAIT_TIMEOUT ? ERROR_TIMEOUT : GetLastError();
+}
+
+static DWORD WINAPI
+FirstBootDriverThread(LPVOID Parameter)
+{
+    HWND Dialog = (HWND)Parameter;
+    HDEVINFO Devices = INVALID_HANDLE_VALUE;
+    SP_DEVINFO_DATA Device = {sizeof(Device)};
+    WCHAR InstanceId[MAX_DEVICE_ID_LEN + 1];
+    DWORD State = FIRSTBOOT_DRIVERS_CHECKED;
+    DWORD Error, Count = 0, Index, UpdatedCount = 0, FailedCount = 0, NoMatchCount = 0;
+    BOOL Updated, Restart, WasNonInteractive;
+    HRESULT Com = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+
+    Error = PrepareFirstBootDevices();
+    if (Error != ERROR_SUCCESS)
+    {
+        DPRINT1("First boot: PnP installation queue is unavailable (%lu); skipping driver upgrades\n", Error);
+        goto done;
+    }
+
+    Devices = SetupDiGetClassDevsW(NULL, NULL, NULL, DIGCF_PRESENT | DIGCF_ALLCLASSES);
+    if (Devices == INVALID_HANDLE_VALUE)
+    {
+        Error = GetLastError();
+        goto done;
+    }
+
+    /* Use the same present-device snapshot for the count and servicing pass. */
+    while (SetupDiEnumDeviceInfo(Devices, Count, &Device))
+        Count++;
+    if (GetLastError() != ERROR_NO_MORE_ITEMS)
+    {
+        Error = GetLastError();
+        goto done;
+    }
+
+    WasNonInteractive = SetupSetNonInteractiveMode(TRUE);
+    for (Index = 0; Index < Count; Index++)
+    {
+        PostMessageW(Dialog, PM_DRIVER_PROGRESS, Index + 1, Count);
+        Device.cbSize = sizeof(Device);
+        if (!SetupDiEnumDeviceInfo(Devices, Index, &Device) ||
+            !SetupDiGetDeviceInstanceIdW(Devices, &Device, InstanceId, ARRAYSIZE(InstanceId), NULL))
+        {
+            FailedCount++;
+            continue;
+        }
+
+        Error = OsUpdateDeviceDriver(InstanceId, &Updated, &Restart);
+        if (Restart)
+            State |= FIRSTBOOT_DRIVERS_RESTART;
+        if (Error == ERROR_NO_COMPAT_DRIVERS || Error == ERROR_NO_MORE_ITEMS)
+            NoMatchCount++;
+        else if (Error != ERROR_SUCCESS)
+        {
+            DPRINT1("First boot: driver update for %S failed (%lu)\n", InstanceId, Error);
+            FailedCount++;
+        }
+        else if (Updated)
+            UpdatedCount++;
+    }
+    SetupSetNonInteractiveMode(WasNonInteractive);
+    Error = ERROR_SUCCESS;
+
+done:
+    if (Devices != INVALID_HANDLE_VALUE)
+        SetupDiDestroyDeviceInfoList(Devices);
+    if (SUCCEEDED(Com))
+        CoUninitialize();
+
+    DPRINT1("First boot driver pass: %lu devices, %lu updated, %lu without match, %lu failures, status %lu\n",
+            Count, UpdatedCount, NoMatchCount, FailedCount, Error);
+
+    /* Failures are nonfatal; do not loop through unavailable drivers on
+     * account-setup retries. An interrupted scan has no completion marker. */
+    if (RegSetKeyValueW(HKEY_LOCAL_MACHINE, FIRSTBOOT_SETUP_KEY, FIRSTBOOT_DRIVER_STATE,
+                        REG_DWORD, &State, sizeof(State)) != ERROR_SUCCESS)
+        DPRINT1("Could not save first boot driver pass state\n");
+
+    PostMessageW(Dialog, PM_INSTALL_DONE, Error, State);
     return Error;
 }
 
@@ -183,12 +315,15 @@ FirstBootConfigureProc(HWND Dialog, UINT Message, WPARAM wParam, LPARAM lParam)
                 for (Index = 0; Index < ARRAYSIZE(FirstBootLogoPixels); ++Index)
                     FirstBootLogoPixels[Index] = ((ULONG)Pixels[Index * 4] << 16) |
                                                  ((ULONG)Pixels[Index * 4 + 1] << 8) | Pixels[Index * 4 + 2];
+            FirstBootDriverMode = lParam != 0;
             FirstBootProgress = 0;
-            FirstBootActivity = L"Configuring OS. Please keep your computer on.";
+            FirstBootActivity = FirstBootDriverMode ? L"Preparing detected devices..." :
+                                L"Configuring OS. Please keep your computer on.";
             SetWindowPos(Dialog, HWND_TOP, 0, 0, GetSystemMetrics(SM_CXSCREEN),
                           GetSystemMetrics(SM_CYSCREEN), SWP_SHOWWINDOW);
             UpdateWindow(Dialog);
-            Thread = CreateThread(NULL, 0, FirstBootConfigureThread, Dialog, 0, NULL);
+            Thread = CreateThread(NULL, 0, FirstBootDriverMode ? FirstBootDriverThread : FirstBootConfigureThread,
+                                  Dialog, 0, NULL);
             if (Thread)
                 CloseHandle(Thread);
             else
@@ -207,7 +342,7 @@ FirstBootConfigureProc(HWND Dialog, UINT Message, WPARAM wParam, LPARAM lParam)
             return TRUE;
         case WM_CLOSE:
         case WM_COMMAND:
-            /* Setup is noninteractive until the next boot. */
+            /* The configuration and driver passes are noninteractive. */
             return TRUE;
         case OS_FIRSTBOOT_PROGRESS:
             FirstBootProgress = min((UINT)wParam, 100);
@@ -221,7 +356,29 @@ FirstBootConfigureProc(HWND Dialog, UINT Message, WPARAM wParam, LPARAM lParam)
                 FirstBootActivity = L"Starting essential system services...";
             InvalidateRect(Dialog, NULL, FALSE);
             return TRUE;
+        case PM_DRIVER_PROGRESS:
+            if (FirstBootDriverMode && lParam)
+            {
+                FirstBootProgress = (UINT)(((ULONGLONG)(wParam - 1) * 100) / (ULONG_PTR)lParam);
+                StringCchPrintfW(FirstBootDriverActivity, ARRAYSIZE(FirstBootDriverActivity),
+                                 L"Checking and updating device drivers (%lu of %lu)...",
+                                 (ULONG)wParam, (ULONG)lParam);
+                FirstBootActivity = FirstBootDriverActivity;
+                InvalidateRect(Dialog, NULL, FALSE);
+            }
+            return TRUE;
         case PM_INSTALL_DONE:
+            if (FirstBootDriverMode)
+            {
+                FirstBootDriverRestartRequired = (lParam & FIRSTBOOT_DRIVERS_RESTART) != 0;
+                FirstBootProgress = 100;
+                FirstBootActivity = wParam == ERROR_SUCCESS ? L"Device driver check complete. Starting setup..." :
+                                    L"Device driver check could not complete. Continuing setup...";
+                InvalidateRect(Dialog, NULL, FALSE);
+                UpdateWindow(Dialog);
+                EndDialog(Dialog, ERROR_SUCCESS);
+                return TRUE;
+            }
             if (wParam == ERROR_SUCCESS)
             {
                 FirstBootProgress = 100;
@@ -1673,6 +1830,7 @@ EndInteractiveFirstBoot(VOID)
     {
         RegDeleteValueW(Key, L"OsFirstBootPending");
         RegDeleteValueW(Key, L"OsFirstBootConfigPending");
+        RegDeleteValueW(Key, FIRSTBOOT_DRIVER_STATE);
         RegDeleteValueW(Key, L"CmdLine");
         RegFlushKey(Key);
     }
@@ -1807,7 +1965,7 @@ ReportFinish(
     WCHAR Text[2048];
     WCHAR Line[512];
     ULONG Index;
-    BOOL RestartRequired = FALSE;
+    BOOL RestartRequired = FirstBootDriverRestartRequired;
 
     if (AccountError != NERR_Success)
     {
@@ -1816,11 +1974,8 @@ ReportFinish(
         return;
     }
 
-    if (SetupData.SkipOnlineApps)
-        return;
-
     Text[0] = UNICODE_NULL;
-    for (Index = 0; Index < OobeAppCount; Index++)
+    for (Index = 0; !SetupData.SkipOnlineApps && Index < OobeAppCount; Index++)
     {
         POOBE_APP App = &OobeApps[Index];
         POOBE_APP Substitute = App->Substitute;
@@ -2314,7 +2469,24 @@ wWinMain(
                                              NULL, FirstBootConfigureProc, 0);
             return Result == -1 ? GetLastError() : (DWORD)Result;
         }
-        /* The configuration phase has completed on an earlier boot. */
+        /* This is the second installed-system boot, before graphical setup.
+         * Do not request another restart here or repeat the pass on wizard retries. */
+        {
+            DWORD DriverState = 0, Size = sizeof(DriverState);
+            if (RegGetValueW(HKEY_LOCAL_MACHINE, FIRSTBOOT_SETUP_KEY, FIRSTBOOT_DRIVER_STATE,
+                             RRF_RT_REG_DWORD, NULL, &DriverState, &Size) == ERROR_SUCCESS &&
+                (DriverState & FIRSTBOOT_DRIVERS_CHECKED))
+            {
+                FirstBootDriverRestartRequired = (DriverState & FIRSTBOOT_DRIVERS_RESTART) != 0;
+            }
+            else
+            {
+                INT_PTR Result = DialogBoxParamW(hInst, MAKEINTRESOURCEW(IDD_FIRSTBOOT_BOOT),
+                                                 NULL, FirstBootConfigureProc, 1);
+                if (Result == -1)
+                    DPRINT1("Could not open first boot driver progress screen: %lu\n", GetLastError());
+            }
+        }
     }
 
     /* An unattended install skips the components page and installs the components marked Unattended silently.

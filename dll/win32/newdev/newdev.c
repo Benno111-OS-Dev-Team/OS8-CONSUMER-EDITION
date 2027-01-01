@@ -554,9 +554,10 @@ GetInstalledFeatureScore(
 }
 
 static BOOL
-IsSelectedDriverBetter(
+IsSelectedDriverBetterEx(
     IN PDEVINSTDATA DevInstData,
-    IN BOOL AcceptEqual)
+    IN BOOL AcceptEqual,
+    IN BOOL RequireRanking)
 {
     SP_DRVINSTALL_PARAMS DriverParams;
     WCHAR MatchingId[MAX_DEVICE_ID_LEN + 1];
@@ -570,7 +571,7 @@ IsSelectedDriverBetter(
     DWORD Size, Type;
     LONG Compare;
     HKEY hKey;
-    BOOL Better = TRUE;
+    BOOL Better = !RequireRanking;
 
     hKey = SetupDiOpenDevRegKey(DevInstData->hDevInfo,
                                 &DevInstData->devInfoData,
@@ -579,7 +580,20 @@ IsSelectedDriverBetter(
                                 DIREG_DRV,
                                 KEY_QUERY_VALUE);
     if (hKey == INVALID_HANDLE_VALUE)
-        return TRUE;
+    {
+        DWORD Error = GetLastError(), Status, Problem;
+        /* An unconfigured device can receive its first driver. Preserve
+         * a working device if its installed driver metadata is unavailable. */
+        if (!RequireRanking)
+            return TRUE;
+        if (CM_Get_DevNode_Status(&Status, &Problem, DevInstData->devInfoData.DevInst, 0) != CR_SUCCESS ||
+            (Status & DN_STARTED))
+        {
+            return FALSE;
+        }
+        return Error == ERROR_KEY_DOES_NOT_EXIST || Error == ERROR_FILE_NOT_FOUND ||
+               Error == ERROR_PATH_NOT_FOUND;
+    }
 
     Size = sizeof(MatchingId) - sizeof(WCHAR);
     if (RegQueryValueExW(hKey, REGSTR_VAL_MATCHINGDEVID, NULL, &Type, (LPBYTE)MatchingId, &Size) != ERROR_SUCCESS ||
@@ -606,11 +620,15 @@ IsSelectedDriverBetter(
     /* FIXME: the installed rank ignores whether the INF named the ID as a compatible one */
     if (InstalledRank != MAXDWORD)
         InstalledRank |= GetInstalledFeatureScore(hKey) << 16;
+    else if (RequireRanking)
+        goto cleanup;
 
     Size = sizeof(InstalledDate);
     if (RegQueryValueExW(hKey, L"DriverDateData", NULL, &Type, (LPBYTE)&InstalledDate, &Size) != ERROR_SUCCESS ||
         Type != REG_BINARY || Size != sizeof(InstalledDate))
     {
+        if (RequireRanking)
+            goto cleanup;
         InstalledDate.dwLowDateTime = InstalledDate.dwHighDateTime = 0;
     }
 
@@ -619,10 +637,29 @@ IsSelectedDriverBetter(
         Type == REG_SZ)
     {
         Version[Size / sizeof(WCHAR)] = UNICODE_NULL;
-        swscanf(Version, L"%lu.%lu.%lu.%lu", &Parts[0], &Parts[1], &Parts[2], &Parts[3]);
+        if (swscanf(Version, L"%lu.%lu.%lu.%lu", &Parts[0], &Parts[1], &Parts[2], &Parts[3]) != 4 &&
+            RequireRanking)
+        {
+            goto cleanup;
+        }
     }
+    else if (RequireRanking)
+        goto cleanup;
     InstalledVersion.HighPart = (Parts[0] << 16) | (Parts[1] & 0xffff);
     InstalledVersion.LowPart = (Parts[2] << 16) | (Parts[3] & 0xffff);
+
+    /* The installed rank is approximate. For unattended servicing, also
+     * require a strictly newer date/version so a rank mismatch cannot cause
+     * an unnecessary reinstall or downgrade of a working driver. */
+    if (RequireRanking)
+    {
+        Compare = CompareFileTime(&DevInstData->drvInfoData.DriverDate, &InstalledDate);
+        if (Compare < 0 ||
+            (Compare == 0 && DevInstData->drvInfoData.DriverVersion <= InstalledVersion.QuadPart))
+        {
+            goto cleanup;
+        }
+    }
 
     if (DriverParams.Rank != InstalledRank)
     {
@@ -644,6 +681,14 @@ cleanup:
     HeapFree(GetProcessHeap(), 0, CompatibleIds);
     RegCloseKey(hKey);
     return Better;
+}
+
+static BOOL
+IsSelectedDriverBetter(
+    IN PDEVINSTDATA DevInstData,
+    IN BOOL AcceptEqual)
+{
+    return IsSelectedDriverBetterEx(DevInstData, AcceptEqual, FALSE);
 }
 
 static BOOL
@@ -897,6 +942,81 @@ DiInstallDriverW(
 
     SetLastError(Error);
     return Error == ERROR_SUCCESS;
+}
+
+/* OS second-boot servicing: choose the best locally staged match, never
+ * force a driver or restart an already running device during setup. */
+DWORD WINAPI
+OsUpdateDeviceDriver(
+    IN LPCWSTR InstanceId,
+    OUT PBOOL Updated,
+    OUT PBOOL NeedReboot)
+{
+    DEVINSTDATA Device = {0};
+    SP_DEVINSTALL_PARAMS_W Params = {sizeof(Params)};
+    DRIVER_SEARCH_RESULT Search;
+    DWORD Error = ERROR_SUCCESS, Status, Problem;
+    BOOL DeferRestart;
+
+    if (!InstanceId || !Updated || !NeedReboot)
+        return ERROR_INVALID_PARAMETER;
+    *Updated = FALSE;
+    *NeedReboot = FALSE;
+    if (!IsUserAdmin())
+        return ERROR_ACCESS_DENIED;
+
+    Device.hDevInfo = SetupDiCreateDeviceInfoListExW(NULL, NULL, NULL, NULL);
+    if (Device.hDevInfo == INVALID_HANDLE_VALUE)
+        return GetLastError();
+
+    Device.devInfoData.cbSize = sizeof(Device.devInfoData);
+    if (!SetupDiOpenDeviceInfoW(Device.hDevInfo, InstanceId, NULL, 0, &Device.devInfoData) ||
+        !SetupDiGetDeviceInstallParamsW(Device.hDevInfo, &Device.devInfoData, &Params))
+    {
+        Error = GetLastError();
+        goto cleanup;
+    }
+
+    /* A device may have disappeared while setup was enumerating the list. */
+    if (CM_Get_DevNode_Status(&Status, &Problem, Device.devInfoData.DevInst, 0) != CR_SUCCESS)
+    {
+        Error = ERROR_NO_SUCH_DEVINST;
+        goto cleanup;
+    }
+
+    DeferRestart = (Status & DN_STARTED) != 0;
+    Params.Flags |= DI_QUIETINSTALL;
+    Params.FlagsEx |= DI_FLAGSEX_NOUIONQUERYREMOVE;
+    if (DeferRestart)
+        Params.Flags |= DI_DONOTCALLCONFIGMG;
+    if (!SetupDiSetDeviceInstallParamsW(Device.hDevInfo, &Device.devInfoData, &Params))
+    {
+        Error = GetLastError();
+        goto cleanup;
+    }
+
+    Search = SearchDriverResult(&Device, NULL, NULL);
+    if (Search != DriverSearchFound)
+    {
+        Error = Search == DriverSearchNotFound ? ERROR_NO_COMPAT_DRIVERS : GetLastError();
+        goto cleanup;
+    }
+    if (!IsSelectedDriverBetterEx(&Device, FALSE, TRUE))
+        goto cleanup;
+
+    if (!InstallSelectedDriver(&Device))
+    {
+        Error = GetLastError();
+        *NeedReboot = InstallNeedsReboot(&Device);
+        goto cleanup;
+    }
+
+    *Updated = TRUE;
+    *NeedReboot = DeferRestart || InstallNeedsReboot(&Device);
+
+cleanup:
+    SetupDiDestroyDeviceInfoList(Device.hDevInfo);
+    return Error;
 }
 
 BOOL WINAPI

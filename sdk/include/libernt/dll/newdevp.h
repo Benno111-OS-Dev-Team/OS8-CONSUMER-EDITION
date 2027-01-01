@@ -41,6 +41,14 @@ InstallDevInstEx(
     OUT LPDWORD lpReboot,
     IN DWORD Unknown);
 
+/* Non-interactive, rank-checked servicing of one present device. */
+DWORD
+WINAPI
+OsUpdateDeviceDriver(
+    IN LPCWSTR InstanceId,
+    OUT PBOOL Updated,
+    OUT PBOOL NeedReboot);
+
 #ifdef __cplusplus
 }
 #endif
