@@ -10,6 +10,7 @@
 /* INCLUDES *****************************************************************/
 
 #include "precomp.h"
+#include <libernt/liveinstall.h>
 
 #define COBJMACROS
 
@@ -1465,6 +1466,7 @@ DWORD
 InstallLiveCD(VOID)
 {
     STARTUPINFOW StartupInfo;
+    WCHAR CommandLine[] = L"userinit.exe " OS_SETUP_LIVE_ARGUMENT;
     PROCESS_INFORMATION ProcessInformation;
     LPVOID lpEnvironment;
     HANDLE hToken = NULL;
@@ -1553,9 +1555,8 @@ InstallLiveCD(VOID)
         return 0;
     }
 
-    /* Run the shell with a fresh system environment, as winlogon does for
-     * a shell without a user token: ours was inherited from SMSS before it
-     * wrote the per-boot variables such as PROCESSOR_IDENTIFIER. */
+    /* Launch the installation-media session with a fresh environment.
+     * Userinit opens Setup first and starts the shell only on request. */
     if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_DUPLICATE, &hToken) ||
         !CreateEnvironmentBlock(&lpEnvironment, hToken, TRUE))
         lpEnvironment = NULL;
@@ -1565,7 +1566,7 @@ InstallLiveCD(VOID)
     ZeroMemory(&StartupInfo, sizeof(StartupInfo));
     StartupInfo.cb = sizeof(StartupInfo);
     bRes = CreateProcessW(L"userinit.exe",
-                          NULL,
+                          CommandLine,
                           NULL,
                           NULL,
                           FALSE,

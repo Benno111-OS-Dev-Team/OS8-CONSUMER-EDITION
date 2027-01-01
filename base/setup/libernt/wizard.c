@@ -7,6 +7,7 @@
  */
 
 #include "libernt.h"
+#include <libernt/liveinstall.h>
 
 #include "resource.h"
 
@@ -341,9 +342,14 @@ DonePageProc(
             BOOL Success = pSetupData->bInstalled;
             UINT TextId;
 
-            pSetupData->bMustReboot = pSetupData->bUnattend || !GetShellWindow();
+            /* A completed installation still restarts automatically. A safely
+             * aborted live installation may instead open the desktop. */
+            pSetupData->bMustReboot = pSetupData->bUnattend ||
+                (pSetupData->bLiveInstaller ? Success : !GetShellWindow());
             if (pSetupData->bMustReboot)
                 TextId = Success ? IDS_DONE_REBOOT : IDS_ABORT_REBOOT;
+            else if (pSetupData->bLiveInstaller)
+                TextId = IDS_LIVE_ABORT_TEXT;
             else
                 TextId = Success ? IDS_FINISH_NO_REBOOT : IDS_ABORT_NO_REBOOT;
 
@@ -352,7 +358,8 @@ DonePageProc(
                                0);
             SetResText(GetDlgItem(hwndDlg, IDC_FINISHTEXT), TextId);
             SetupFrameSetButtonText(hwndDlg, IDC_FRAME_NEXT, IDS_RESTARTBTN);
-            SetupFrameSetButtonText(hwndDlg, IDCANCEL, Success ? IDS_POSTPONEBTN : IDS_CLOSEBTN);
+            SetupFrameSetButtonText(hwndDlg, IDCANCEL, pSetupData->bLiveInstaller && !Success ?
+                                    IDS_LIVE_OPEN_DESKTOP : Success ? IDS_POSTPONEBTN : IDS_CLOSEBTN);
             SetupFrameShowButtons(hwndDlg, FALSE, TRUE, !pSetupData->bMustReboot);
             SetupFrameSetButtons(hwndDlg, FALSE, TRUE);
             EnableSetupCancel(GetParent(hwndDlg), !pSetupData->bMustReboot);
@@ -380,7 +387,10 @@ DonePageProc(
 
         case SPN_QUERYCANCEL:
             KillTimer(hwndDlg, RESTART_TIMER);
-            EndDialog(GetParent(hwndDlg), IDCANCEL);
+            if (pSetupData->bLiveInstaller && !pSetupData->bMustReboot && !pSetupData->bInstalled)
+                EndDialog(GetParent(hwndDlg), OS_SETUP_EXIT_TO_SHELL);
+            else
+                EndDialog(GetParent(hwndDlg), IDCANCEL);
             SetWindowLongPtrW(hwndDlg, DWLP_MSGRESULT, TRUE);
             return TRUE;
     }

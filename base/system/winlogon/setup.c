@@ -186,7 +186,7 @@ RetrySetup:
     CloseHandle(ProcessInformation.hThread);
     CloseHandle(ProcessInformation.hProcess);
 
-    /* The live system has no logon: its setup exits once it has started the shell */
+    /* Live setup exits after launching userinit, which owns the installer/desktop handoff. */
     if (WLSession->LiveSystem && Result && dwExitCode == ERROR_SUCCESS)
         ReportBootOk();
 

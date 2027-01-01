@@ -1,7 +1,7 @@
 /*
  * PROJECT:     LiberNT host-native tests
  * LICENSE:     GPL-2.0-or-later (https://spdx.org/licenses/GPL-2.0-or-later)
- * PURPOSE:     The live system's setup exits with success only once it has started the shell
+ * PURPOSE:     The live system's setup succeeds only after starting its installer-first launcher
  * COPYRIGHT:   Copyright 2026 LiberNT
  */
 
@@ -15,11 +15,13 @@
 #undef timeval
 #include <lmcons.h>
 #include <userenv.h>
+#include <libernt/liveinstall.h>
 #define NDEBUG
 #include <debug.h>
 
-static BOOL InstallOk, ShellStarts;
-static int ShellsStarted, Reboots;
+static BOOL InstallOk, LauncherStarts;
+static int LaunchersStarted, Reboots;
+static BOOL InstallerFirst;
 
 HINF hSysSetupInf;
 
@@ -52,9 +54,17 @@ BOOL WINAPI CreateProcessW(LPCWSTR Application, LPWSTR CommandLine, LPSECURITY_A
                            LPSECURITY_ATTRIBUTES ThreadAttributes, BOOL Inherit, DWORD Flags, LPVOID Environment,
                            LPCWSTR Directory, LPSTARTUPINFOW StartupInfo, LPPROCESS_INFORMATION Information)
 {
-    if (!ShellStarts)
+    static const WCHAR Expected[] = L"userinit.exe " OS_SETUP_LIVE_ARGUMENT;
+    SIZE_T Index = 0;
+    if (!LauncherStarts)
         return FALSE;
-    ShellsStarted++;
+    LaunchersStarted++;
+    if (CommandLine)
+    {
+        while (Expected[Index] && CommandLine[Index] == Expected[Index])
+            ++Index;
+        InstallerFirst = Expected[Index] == 0 && CommandLine[Index] == 0;
+    }
     Information->hProcess = (HANDLE)2;
     Information->hThread = (HANDLE)3;
     return TRUE;
@@ -73,21 +83,23 @@ static unsigned Checks, Failures;
 static DWORD Run(BOOL Install, BOOL Shell)
 {
     InstallOk = Install;
-    ShellStarts = Shell;
-    ShellsStarted = Reboots = 0;
+    LauncherStarts = Shell;
+    LaunchersStarted = Reboots = 0;
+    InstallerFirst = FALSE;
     return InstallLiveCD();
 }
 
 int main(void)
 {
-    CHECK(Run(TRUE, TRUE) == ERROR_SUCCESS, "the live setup failed although it started the shell");
-    CHECK(ShellsStarted == 1, "the live setup did not start the shell");
-    CHECK(Reboots == 0, "the live setup restarted after starting the shell");
+    CHECK(Run(TRUE, TRUE) == ERROR_SUCCESS, "the live setup failed although it started userinit");
+    CHECK(LaunchersStarted == 1, "the live setup did not start userinit");
+    CHECK(InstallerFirst, "userinit must be launched in installer-first mode");
+    CHECK(Reboots == 0, "the live setup restarted after starting userinit");
     CHECK(Run(FALSE, TRUE) != ERROR_SUCCESS, "the live setup succeeded although its installation failed");
-    CHECK(ShellsStarted == 0, "the live setup started the shell after its installation failed");
+    CHECK(LaunchersStarted == 0, "the live setup started userinit after its installation failed");
     CHECK(Reboots == 1, "the live setup did not restart after its installation failed");
-    CHECK(Run(TRUE, FALSE) != ERROR_SUCCESS, "the live setup succeeded although the shell did not start");
-    CHECK(Reboots == 1, "the live setup did not restart when the shell did not start");
+    CHECK(Run(TRUE, FALSE) != ERROR_SUCCESS, "the live setup succeeded although userinit did not start");
+    CHECK(Reboots == 1, "the live setup did not restart when userinit did not start");
     printf("%u checks, %u failures\n", Checks, Failures);
     return Failures != 0;
 }

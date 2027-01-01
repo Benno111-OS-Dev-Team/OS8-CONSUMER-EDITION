@@ -20,6 +20,10 @@ BEGIN
     IDS_DISK_FORMAT_CHOICE_NOTE "Formatting creates an empty file system. EXT4 is for a new data partition only; it cannot yet contain the OS installation or preserve data from another file system."
     IDS_DISK_FORMAT_EXT4 "EXT4 (data partition)"
     IDS_DISK_FORMAT_NTFS_CHOICE "NTFS"
+    IDS_LIVE_OPEN_DESKTOP "Open desktop"
+    IDS_LIVE_OPEN_DESKTOP_TITLE "Close OS Setup?"
+    IDS_LIVE_OPEN_DESKTOP_CONFIRM "Close the installer and open the desktop? You can start Setup again later."
+    IDS_LIVE_ABORT_TEXT "OS was not installed. You can restart the computer or open the live desktop."
 END
 
 /* Icons */

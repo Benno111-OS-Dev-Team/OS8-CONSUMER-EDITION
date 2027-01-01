@@ -26,6 +26,7 @@
 
 #include "userinit.h"
 #include <userenv.h>
+#include <libernt/liveinstall.h>
 
 #define CMP_MAGIC  0x01234567
 
@@ -178,17 +179,23 @@ GetShell(
 }
 
 static BOOL
-StartProcess(
+StartProcessWithHandle(
     _In_ PCWSTR CommandLine,
-    _In_opt_ PVOID pEnvironment)
+    _In_opt_ PVOID pEnvironment,
+    _Out_opt_ PHANDLE Process)
 {
     STARTUPINFO si;
     PROCESS_INFORMATION pi;
-    WCHAR ExpandedCmdLine[MAX_PATH], ProfilePath[MAX_PATH];
+    WCHAR ExpandedCmdLine[MAX_PATH * 2], ProfilePath[MAX_PATH];
     HANDLE hToken;
     PWCHAR WorkingDir = NULL;
+    DWORD Length;
 
-    ExpandEnvironmentStringsW(CommandLine, ExpandedCmdLine, ARRAYSIZE(ExpandedCmdLine));
+    if (Process)
+        *Process = NULL;
+    Length = ExpandEnvironmentStringsW(CommandLine, ExpandedCmdLine, ARRAYSIZE(ExpandedCmdLine));
+    if (!Length || Length > ARRAYSIZE(ExpandedCmdLine))
+        return FALSE;
 
     ZeroMemory(&si, sizeof(si));
     si.cb = sizeof(si);
@@ -227,14 +234,18 @@ StartProcess(
         return FALSE;
     }
 
-    CloseHandle(pi.hProcess);
+    if (Process)
+        *Process = pi.hProcess;
+    else
+        CloseHandle(pi.hProcess);
     CloseHandle(pi.hThread);
     return TRUE;
 }
 
 static BOOL
 StartShell(
-    _In_opt_ PVOID pEnvironment)
+    _In_opt_ PVOID pEnvironment,
+    _Out_opt_ PHANDLE ShellProcess)
 {
     DWORD Type, Size;
     DWORD Value = 0;
@@ -278,7 +289,7 @@ StartShell(
                                 TRACE("Key located - %s\n", debugstr_w(Shell));
 
                                 /* Try to run alternate shell */
-                                if (StartProcess(Shell, pEnvironment))
+                                if (StartProcessWithHandle(Shell, pEnvironment, ShellProcess))
                                 {
                                     TRACE("Alternate shell started (Safe Mode)\n");
                                     return TRUE;
@@ -305,14 +316,14 @@ StartShell(
     }
 
     /* Try to run shell in user key */
-    if (GetShell(Shell, HKEY_CURRENT_USER) && StartProcess(Shell, pEnvironment))
+    if (GetShell(Shell, HKEY_CURRENT_USER) && StartProcessWithHandle(Shell, pEnvironment, ShellProcess))
     {
         TRACE("Started shell from HKEY_CURRENT_USER\n");
         return TRUE;
     }
 
     /* Try to run shell in local machine key */
-    if (GetShell(Shell, HKEY_LOCAL_MACHINE) && StartProcess(Shell, pEnvironment))
+    if (GetShell(Shell, HKEY_LOCAL_MACHINE) && StartProcessWithHandle(Shell, pEnvironment, ShellProcess))
     {
         TRACE("Started shell from HKEY_LOCAL_MACHINE\n");
         return TRUE;
@@ -334,7 +345,7 @@ StartShell(
         StringCchCatW(Shell, ARRAYSIZE(Shell), L"explorer.exe");
     }
 
-    if (StartProcess(Shell, pEnvironment))
+    if (StartProcessWithHandle(Shell, pEnvironment, ShellProcess))
         return TRUE;
 
     /* We failed, display an error message and quit */
@@ -521,12 +532,19 @@ SetUserWallpaper(VOID)
 }
 
 static VOID
-SetUserSettings(VOID)
+SetUserSettings(BOOL LoadWallpaper)
 {
     UpdatePerUserSystemParameters(1, TRUE);
     SetUserSysColors();
     ReapplyThemeColors();
-    SetUserWallpaper();
+    if (LoadWallpaper)
+        SetUserWallpaper();
+    else
+    {
+        /* Clear the captured startup image without overwriting the configured
+         * wallpaper: it will be applied when the live shell is ready. */
+        SystemParametersInfoW(SPI_SETDESKWALLPAPER, 0, L"", SPIF_SENDCHANGE);
+    }
 }
 
 static VOID
@@ -740,29 +758,72 @@ HasInstallationSource(IN LPCWSTR lpInstallerPath)
     return GetFileAttributesW(Source) != INVALID_FILE_ATTRIBUTES;
 }
 
-static BOOL
-StartInstaller(IN LPCWSTR lpInstallerName)
+static DWORD
+StartInstallerAndWait(IN LPCWSTR InstallerName, IN PVOID Environment)
 {
-    WCHAR Installer[MAX_PATH];
-    WCHAR szMsg[RC_STRING_MAX_SIZE];
+    WCHAR Installer[MAX_PATH], CommandLine[MAX_PATH * 2];
+    HANDLE Process;
+    DWORD ExitCode = ERROR_INSTALL_FAILURE;
 
-    if (ExpandInstallerPath(lpInstallerName, Installer, ARRAYSIZE(Installer)))
+    if (!ExpandInstallerPath(InstallerName, Installer, ARRAYSIZE(Installer)) ||
+        !HasInstallationSource(Installer))
     {
-        if (!HasInstallationSource(Installer))
-        {
-            WARN("No installation source next to '%s'\n", debugstr_w(Installer));
-            return FALSE;
-        }
-        /* We have found the installer */
-        if (StartProcess(Installer, NULL))
-            return TRUE;
+        WARN("Installation source not found; live desktop remains optional.\n");
+        return ERROR_FILE_NOT_FOUND;
     }
+    if (FAILED(StringCchPrintfW(CommandLine, ARRAYSIZE(CommandLine),
+                                L"\"%s\" %s", Installer, OS_SETUP_LIVE_ARGUMENT)))
+        return ERROR_BUFFER_OVERFLOW;
+    if (!StartProcessWithHandle(CommandLine, Environment, &Process))
+        return ERROR_INSTALL_FAILURE;
 
-    /* We failed, display an error message and quit */
-    ERR("Failed to start the installer '%s'\n", debugstr_w(Installer));
-    LoadStringW(GetModuleHandle(NULL), IDS_INSTALLER_FAIL, szMsg, ARRAYSIZE(szMsg));
-    MessageBoxW(NULL, szMsg, NULL, MB_OK);
-    return FALSE;
+    if (WaitForSingleObject(Process, INFINITE) == WAIT_OBJECT_0)
+    {
+        if (!GetExitCodeProcess(Process, &ExitCode))
+            ExitCode = ERROR_INSTALL_FAILURE;
+    }
+    CloseHandle(Process);
+    return ExitCode;
+}
+
+static VOID
+RunLiveInstaller(IN PVOID Environment)
+{
+    for (;;)
+    {
+        DWORD Result = StartInstallerAndWait(L"libernt.exe", Environment);
+        if (Result == OS_SETUP_EXIT_TO_SHELL)
+            return;
+
+        if (Result == ERROR_SUCCESS_REBOOT_REQUIRED)
+        {
+            /* ExitWindowsEx is asynchronous. Do not start the shell while
+             * the successful installation is waiting for shutdown. */
+            Sleep(30000);
+        }
+
+        /* Missing source, crashes, and restart failures must not silently
+         * open Explorer. Offer an explicit recovery choice instead. */
+        if (MessageBoxW(NULL,
+                        L"OS Setup could not continue, or the requested restart did not finish. Select Retry to open Setup again, or Cancel to open the desktop.",
+                        L"OS Setup", MB_RETRYCANCEL | MB_ICONWARNING | MB_SETFOREGROUND) == IDCANCEL)
+            return;
+    }
+}
+
+static VOID
+LoadLiveShellWallpaper(HANDLE ShellProcess)
+{
+    /* Slow machines may take a long time to register the desktop. Wait on
+     * the shell process between checks; never show wallpaper if it exits
+     * before creating a desktop window. Console shells skip this entirely. */
+    while (!GetShellWindow())
+    {
+        if (WaitForSingleObject(ShellProcess, 500) != WAIT_TIMEOUT)
+            break;
+    }
+    if (GetShellWindow())
+        SetUserWallpaper();
 }
 
 int WINAPI
@@ -773,24 +834,40 @@ wWinMain(IN HINSTANCE hInst,
 {
     BOOL bIsLiveCD, Success;
     PVOID pEnvironment = NULL;
+    HANDLE ShellProcess = NULL;
 
     hInstance = hInst;
 
-    bIsLiveCD = IsLiveCD();
+    bIsLiveCD = IsLiveCD() && wcsstr(lpszCmdLine, OS_SETUP_LIVE_ARGUMENT) != NULL;
     ApplyUserPowerScheme();
-    SetUserSettings();
+    SetUserSettings(!bIsLiveCD);
 
-    if (bIsLiveCD && !CreateEnvironmentBlock(&pEnvironment, NULL, TRUE))
-        WARN("CreateEnvironmentBlock() failed, fall back to default (error %lu)\n", GetLastError());
-    Success = StartShell(pEnvironment);
+    if (bIsLiveCD)
+    {
+        if (!CreateEnvironmentBlock(&pEnvironment, NULL, TRUE))
+            WARN("CreateEnvironmentBlock() failed, fall back to default (error %lu)\n", GetLastError());
+
+        /* Let Plug and Play deliver installation-device notifications
+         * without starting Explorer or the desktop wallpaper. */
+        NotifyLogon();
+        RunLiveInstaller(pEnvironment);
+        while (!(Success = StartShell(pEnvironment, &ShellProcess)))
+        {
+            if (MessageBoxW(NULL, L"Retry opening the desktop, or cancel to return to OS Setup?",
+                            L"OS Setup", MB_RETRYCANCEL | MB_ICONWARNING) == IDCANCEL)
+                RunLiveInstaller(pEnvironment);
+        }
+        if (!IsConsoleShell())
+            LoadLiveShellWallpaper(ShellProcess);
+        CloseHandle(ShellProcess);
+    }
+    else
+        Success = StartShell(pEnvironment, NULL);
     if (pEnvironment)
         DestroyEnvironmentBlock(pEnvironment);
     SignalUserDesktopReady();
-    if (Success)
+    if (!bIsLiveCD && Success)
         NotifyLogon();
-
-    if (bIsLiveCD)
-        StartInstaller(L"libernt.exe");
 
     return 0;
 }

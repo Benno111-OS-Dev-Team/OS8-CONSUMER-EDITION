@@ -15,6 +15,8 @@ typedef uint32_t ULONG, DWORD;
 typedef uint64_t ULONGLONG;
 typedef wchar_t WCHAR, *PWSTR;
 typedef char *PSTR;
+typedef const char *PCSTR;
+typedef const WCHAR *PCWSTR;
 
 #define _Out_
 #define MAX_PATH 260
@@ -22,10 +24,20 @@ typedef char *PSTR;
 #define ERROR_SUCCESS 0
 #define ERROR_INVALID_DATA 13
 #define ERROR_BUFFER_OVERFLOW 111
+#define ERROR_FILE_NOT_FOUND 2
+#define ERROR_NOT_SUPPORTED 50
+#define BG_E_HTTP_ERROR_404 0x80190194
+#define UPDATE_NOTES_MAX 65536
+#define DEFAULT_SERVER L"https://example.test/nightly"
+#define ARRAYSIZE(a) (sizeof(a) / sizeof((a)[0]))
+#define _wcsnicmp wcsncasecmp
+#define GetArchitectureName() L"amd64"
+#define GetLastError() ERROR_INVALID_DATA
+#define GetTempFileNameW(path, prefix, unique, file) ((void)(file), 1)
 #define FAILED(hr) ((hr) < 0)
 #define ZeroMemory(ptr, size) memset(ptr, 0, size)
 #define HeapFree(heap, flags, ptr) ((void)(ptr))
-#define RegGetValueW(root, key, name, flags, type, data, size) ((void)(size), ERROR_SUCCESS)
+#define RegGetValueW(root, key, name, flags, type, data, size) ((void)(size), wcscpy(data, CustomServer ? L"https://custom.test" : L""), ERROR_SUCCESS)
 #define StringCchCopyW(...) ((void)0)
 #define StringCchPrintfW(dst, ...) ((void)(dst), ERROR_SUCCESS)
 #define GetTempPathW(length, dst) ((void)(dst), 1)
@@ -33,9 +45,10 @@ typedef char *PSTR;
 #define ReadSmallFile(...) "response"
 #define DeleteFileW(...) ((void)0)
 #define JsonNumber(json, name) (strcmp(name, "build") == 0 ? 57 : 1)
-#define CopyJsonString(json, name, dst, size) wcscpy(dst, L"test")
+#define CopyJsonString(json, name, dst, size) wcscpy(dst, strcmp(name, "arch") == 0 ? L"amd64" : strcmp(name, "url") == 0 ? DEFAULT_SERVER L"/package.zip" : L"test")
 #define JsonString(...) NULL
 #define JsonBoolean(...) Offered
+#define JsonValue(...) (Offered ? "true" : "false")
 #define IsSha256(...) 1
 #define IsStageIntact() 1
 #define ReadStagedRequest(tag, entry, previous) ((void)(entry), (void)(previous), *(tag) = 1)
@@ -45,7 +58,7 @@ typedef char *PSTR;
 
 static ULONG LocalBuild;
 static int Requests, Writes;
-static BOOL Offered;
+static BOOL Offered, CustomServer;
 
 #include "update_check.h"
 
@@ -53,15 +66,17 @@ static int
 Check(ULONG Installed, BOOL Published, BOOL Expected)
 {
     UPDATE_INFO Info = { .Available = 1, .Staged = 1, .TagId = 42 };
-    DWORD Error;
+    DWORD Error, ExpectedError = !Installed ? ERROR_INVALID_DATA :
+        (!CustomServer && !Published && Installed < 57) ? ERROR_NOT_SUPPORTED : ERROR_SUCCESS;
 
     LocalBuild = Installed;
     Offered = Published;
     Requests = Writes = 0;
     Error = CheckForUpdate(&Info);
-    if (Error == (Installed ? ERROR_SUCCESS : ERROR_INVALID_DATA) &&
+    if (Error == ExpectedError &&
         Info.Available == Expected && Info.Staged == Expected &&
-        Info.TagId == (Installed != 0) && Requests == (Installed != 0) && Writes == (Installed != 0) + 2 * Expected)
+        Info.TagId == (Installed != 0) && Requests == (Installed != 0) &&
+        Writes == (ExpectedError == ERROR_SUCCESS) + 2 * Expected)
         return 0;
 
     fprintf(stderr, "installed %u, published %d: error %u, available %d, staged %d, requests %d, writes %d\n",
@@ -76,5 +91,8 @@ int main(void)
     Failures += Check(57, 1, 0);
     Failures += Check(58, 1, 0);
     Failures += Check(56, 0, 0);
+    CustomServer = 1;
+    Failures += Check(56, 0, 0);
+    Failures += Check(56, 1, 1);
     return Failures != 0;
 }

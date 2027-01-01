@@ -13,6 +13,7 @@
 #include <shellapi.h>
 #include <uxtheme.h>
 #include <libernt/dwmframe.h>
+#include <libernt/liveinstall.h>
 
 #define NDEBUG
 #include <debug.h>
@@ -333,7 +334,11 @@ FrameShowPage(
         RedrawWindow(Frame.hwnd, NULL, NULL, RDW_INVALIDATE | RDW_ALLCHILDREN);
     SetupFrameSetButtonText(hPage, IDC_FRAME_BACK, IDS_BACKBTN);
     SetupFrameSetButtonText(hPage, IDC_FRAME_NEXT, IDS_NEXTBTN);
-    SetupFrameSetButtonText(hPage, IDCANCEL, IDS_CANCELBTN);
+    SetupFrameSetButtonText(hPage, IDCANCEL,
+                            Frame.SetupData->bLiveInstaller &&
+                            Frame.PageInfo[Page].Template != IDD_PROCESSPAGE &&
+                            Frame.PageInfo[Page].Template != IDD_FINISHPAGE ?
+                            IDS_LIVE_OPEN_DESKTOP : IDS_CANCELBTN);
     SetupFrameShowButtons(hPage, Back, TRUE, Cancel);
     SetupFrameSetButtons(hPage, Back, TRUE);
     EnableSetupCancel(Frame.hwnd, Cancel);
@@ -413,7 +418,7 @@ FrameBack(VOID)
 static VOID
 FrameCancel(VOID)
 {
-    if (!IsWindowEnabled(GetDlgItem(Frame.hwnd, IDCANCEL)))
+    if (Frame.Current < 0 || !IsWindowEnabled(GetDlgItem(Frame.hwnd, IDCANCEL)))
         return;
 
     if (Frame.PageInfo[Frame.Current].Flags & SETUP_PAGE_CLOSE)
@@ -424,6 +429,17 @@ FrameCancel(VOID)
 
     if (SendMessageW(Frame.Pages[Frame.Current], SPN_QUERYCANCEL, 0, 0))
         return;
+
+    if (Frame.SetupData->bLiveInstaller &&
+        Frame.PageInfo[Frame.Current].Template != IDD_PROCESSPAGE &&
+        Frame.PageInfo[Frame.Current].Template != IDD_FINISHPAGE)
+    {
+        if (SetupMessage(Frame.hwnd, TD_INFORMATION_ICON, TDCBF_YES_BUTTON | TDCBF_NO_BUTTON, IDNO,
+                         MAKEINTRESOURCEW(IDS_LIVE_OPEN_DESKTOP_TITLE),
+                         MAKEINTRESOURCEW(IDS_LIVE_OPEN_DESKTOP_CONFIRM)) == IDYES)
+            EndDialog(Frame.hwnd, OS_SETUP_EXIT_TO_SHELL);
+        return;
+    }
 
     if (SetupMessage(Frame.hwnd, TD_WARNING_ICON, TDCBF_YES_BUTTON | TDCBF_NO_BUTTON, IDNO,
                      MAKEINTRESOURCEW(IDS_ABORTSETUP2), MAKEINTRESOURCEW(IDS_ABORTSETUP)) == IDYES)

@@ -85,6 +85,7 @@ typedef struct _SETUPDATA
     BOOL bUnattend;
     BOOL bUnattendTried;
     BOOL bMustReboot;
+    BOOL bLiveInstaller; /* Launched by userinit before the live desktop. */
 
     HFONT hBodyFont;
     HFONT hTitleFont;

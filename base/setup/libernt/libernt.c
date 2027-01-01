@@ -9,6 +9,7 @@
  */
 
 #include "libernt.h"
+#include <libernt/liveinstall.h>
 #include <winnls.h>
 #include <tzlib.h>
 #include <objbase.h>
@@ -1524,7 +1525,7 @@ IsSetupAlreadyRunning(
     return TRUE;
 }
 
-static VOID
+static BOOL
 RestartComputer(VOID)
 {
     TOKEN_PRIVILEGES Privileges;
@@ -1539,7 +1540,7 @@ RestartComputer(VOID)
         CloseHandle(hToken);
     }
 
-    ExitWindowsEx(EWX_REBOOT, SHTDN_REASON_MAJOR_OPERATINGSYSTEM |
+    return ExitWindowsEx(EWX_REBOOT, SHTDN_REASON_MAJOR_OPERATINGSYSTEM |
                               SHTDN_REASON_MINOR_INSTALLATION |
                               SHTDN_REASON_FLAG_PLANNED);
 }
@@ -1556,10 +1557,13 @@ wWinMain(
     HRESULT hrCom;
     ULONG Error;
     ULONG UpgradeResult = ERROR_GEN_FAILURE;
+    INT_PTR SetupResult = IDABORT;
 
     SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
 
     SetupData.bUpgradeOnly = (wcsstr(lpszCmdLine, L"/upgrade") != NULL);
+    SetupData.bLiveInstaller = IsLiveSystem() &&
+                              wcsstr(lpszCmdLine, OS_SETUP_LIVE_ARGUMENT) != NULL;
     if (IsSetupAlreadyRunning(hInst))
         return SetupData.bUpgradeOnly ? ERROR_ALREADY_EXISTS : 0;
 
@@ -1629,7 +1633,7 @@ wWinMain(
     hHotkeyThread = CreateThread(NULL, 0, HotkeyThread, NULL, 0, NULL);
     hrCom = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
 
-    RunSetupWizard(&SetupData);
+    SetupResult = RunSetupWizard(&SetupData);
     UpgradeResult = !SetupData.bUpgrade ? ERROR_CANCELLED : SetupData.bInstalled ? ERROR_SUCCESS : ERROR_INSTALL_FAILURE;
 
     if (SUCCEEDED(hrCom))
@@ -1643,6 +1647,12 @@ wWinMain(
 Quit:
     FinishSetup(&SetupData.USetupData);
     if (SetupData.bMustReboot)
-        RestartComputer();
+    {
+        BOOL Restarting = RestartComputer();
+        if (SetupData.bLiveInstaller)
+            return Restarting ? ERROR_SUCCESS_REBOOT_REQUIRED : ERROR_GEN_FAILURE;
+    }
+    if (SetupData.bLiveInstaller)
+        return SetupResult == OS_SETUP_EXIT_TO_SHELL ? OS_SETUP_EXIT_TO_SHELL : ERROR_INSTALL_FAILURE;
     return SetupData.bUpgradeOnly ? (int)UpgradeResult : 0;
 }
