@@ -976,6 +976,7 @@ core_read_metadata(
     WimImageData* image;
     uint8_t* buffer;
     size_t buffer_size;
+    uint8_t digest[20];
 
     if (!ctx || image_index < 0 || image_index >= (int)ctx->ImageCount)
         return -1;
@@ -993,6 +994,16 @@ core_read_metadata(
                                  &buffer_size) != 0)
     {
         return -1;
+    }
+
+    /* The metadata resource is hashed over its uncompressed contents by
+     * the WIM writer. Reject damaged media before traversing directory
+     * records or creating pointer files. */
+    sha1_hash(buffer, buffer_size, digest);
+    if (memcmp(digest, image->metadata_blob.sha1.hash, sizeof(digest)) != 0)
+    {
+        core_free(ctx, buffer);
+        return WIMCORE_METADATA_INTEGRITY_ERROR;
     }
 
     if (core_deserialize_dentry_tree(ctx, buffer, buffer_size, &image->root) != 0 ||

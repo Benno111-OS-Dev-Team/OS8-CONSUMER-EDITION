@@ -474,6 +474,26 @@ OslUsesFrameBufferVideo(
     return (FrameBufferData != NULL) || (LoaderBlock->FirmwareInformation.FirmwareTypeEfi != 0);
 }
 
+/* F10 boot option: explicitly opt into the safe ISO read path. */
+static
+BOOLEAN
+OslUsbCompatibilityRequested(PCSTR Options)
+{
+    PCSTR End;
+    while (*Options)
+    {
+        while (*Options == ' ' || *Options == '\t' || *Options == '/')
+            ++Options;
+        End = Options;
+        while (*End && *End != ' ' && *End != '\t')
+            ++End;
+        if (End - Options == 9 && !_strnicmp(Options, "USBCOMPAT", 9))
+            return TRUE;
+        Options = End;
+    }
+    return FALSE;
+}
+
 static
 VOID
 OslMain(VOID)
@@ -581,6 +601,7 @@ OslMain(VOID)
                              Image,
                              ImageSize,
                              OslGetRamdiskExtraBytes(Options),
+                             OslUsbCompatibilityRequested(Options),
                              &OsDevice))
         {
             return;

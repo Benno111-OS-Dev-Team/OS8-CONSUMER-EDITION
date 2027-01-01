@@ -36,6 +36,13 @@ The optional write test requires confirmation and only creates `OS8-USB-DIAG.TMP
 The boot manager reports the selected entry, loader file read, image verification, UEFI LoadImage and StartImage before invoking each operation. The OS loader reports entry, configuration and RAM disk preparation, installation image reads, file loading, driver loading and the transition out of UEFI boot services. Verbose startup (or the F10 `VERBOSEBOOT` option) uses a local scrolling graphics console when GOP is available and firmware text otherwise. Normal OS boots also show concise checkpoints. If firmware stops responding within an operation, the last displayed checkpoint identifies the attempted operation; the bootloader cannot force a synchronous firmware call to return. Final kernel display still depends on the kernel and graphics driver.
 
 
+### USB installation compatibility
+
+For installation ISOs, the UEFI reader retries failed reads with smaller, aligned transfers. If WIM metadata or file-tree validation fails while reading an ISO, the loader makes one fresh attempt before allocating the RAM disk: it re-reads the ISO descriptors and WIM with 32 KiB transfers into a low-memory bounce buffer, bypassing the block cache. WIM metadata SHA-1 is checked before walking its file tree; validation is never disabled.
+
+To request this conservative ISO path immediately, press F10 on the installation boot entry and append `USBCOMPAT` (optionally with `VERBOSEBOOT`). It is read-only and can be slower than normal boot. Verbose output now identifies the WIM validation stage, offending file/resource when known, and failed read offsets, lengths, and UEFI status codes. This does not bypass firmware policy or repair damaged USB media, and a synchronous firmware call that hangs cannot be retried until it returns.
+
+
 ### Advanced setup messages
 
 Choose **Advanced setup messages** under startup settings (or append `SETUPMESSAGES` in the F10 boot option editor). This keeps the raised OS logo and gray, rounded progress bar, showing the most recent loader and kernel checkpoint below it. Unlike verbose startup, the named menu profile requests no kernel debugger. Verbose startup and USB diagnostics retain their scrolling display.

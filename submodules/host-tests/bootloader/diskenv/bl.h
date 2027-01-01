@@ -32,6 +32,7 @@ typedef struct _BCD_DEVICE
 PVOID FwAllocate(SIZE_T Size);
 VOID FwFree(PVOID Memory);
 PVOID FwAllocatePages(SIZE_T Size);
+PVOID FwAllocatePagesBelow(SIZE_T Size, ULONGLONG MaxAddress);
 BOOLEAN FwFlushBlocks(PVOID Firmware);
 BOOLEAN FwBufferAligned(PVOID Firmware, PVOID Buffer);
 BOOLEAN FwRescanDisks(VOID);

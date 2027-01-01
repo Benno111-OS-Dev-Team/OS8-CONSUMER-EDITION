@@ -122,6 +122,9 @@ wimcore_open_memory(
     const void* image_base,
     uint64_t image_size);
 
+/* wimcore_select_image distinguishes damaged metadata from parse errors. */
+#define WIMCORE_METADATA_INTEGRITY_ERROR (-2)
+
 int
 wimcore_select_image(
     WimCoreCtx* ctx,

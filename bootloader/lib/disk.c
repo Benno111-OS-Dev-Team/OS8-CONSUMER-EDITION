@@ -29,6 +29,7 @@ typedef struct _DK_CACHE_TAG
 } DK_CACHE_TAG;
 
 static PUCHAR DkBounce;
+static PUCHAR DkCompatibilityBounce;
 static PUCHAR DkCache;
 static DK_CACHE_TAG DkCacheTags[DK_CACHE_SETS * DK_CACHE_WAYS];
 static UCHAR DkCacheNext[DK_CACHE_SETS];
@@ -156,6 +157,51 @@ DkRead(
         Length -= Chunk;
     }
 
+    return TRUE;
+}
+
+BOOLEAN
+DkReadCompatible(
+    _In_ PDK_DEVICE Device,
+    _In_ ULONGLONG Offset,
+    _In_ ULONG Length,
+    _Out_writes_bytes_(Length) PVOID Buffer)
+{
+    PUCHAR Output = Buffer;
+    ULONG Skip, Chunk, Blocks, Limit;
+
+    if (!Device->BlockSize || Device->BlockSize > DK_BOUNCE_SIZE ||
+        Offset > Device->Length || Length > Device->Length - Offset ||
+        Device->Offset > MAXULONGLONG - Offset ||
+        Length > MAXULONGLONG - (Device->Offset + Offset))
+        return FALSE;
+    if (Device->Memory || !Length)
+        return DkRead(Device, Offset, Length, Buffer);
+
+    /* Older USB controllers may mishandle buffers above 4 GiB. Keep a
+     * dedicated low-memory buffer; do not reuse cached firmware data. */
+    if (!DkCompatibilityBounce)
+        DkCompatibilityBounce = FwAllocatePagesBelow(DK_BOUNCE_SIZE, 0x100000000ULL);
+    if (!DkCompatibilityBounce)
+        return FALSE;
+
+    Offset += Device->Offset;
+    Limit = 0x8000 / Device->BlockSize * Device->BlockSize;
+    if (!Limit)
+        Limit = Device->BlockSize;
+    while (Length)
+    {
+        Skip = (ULONG)(Offset % Device->BlockSize);
+        Chunk = min(Length, Limit - Skip);
+        Blocks = (Skip + Chunk + Device->BlockSize - 1) / Device->BlockSize;
+        if (!FwReadBlocks(Device->Firmware, Offset / Device->BlockSize,
+                          Blocks, DkCompatibilityBounce))
+            return FALSE;
+        RtlCopyMemory(Output, DkCompatibilityBounce + Skip, Chunk);
+        Output += Chunk;
+        Offset += Chunk;
+        Length -= Chunk;
+    }
     return TRUE;
 }
 

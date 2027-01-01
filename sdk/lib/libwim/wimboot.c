@@ -26,6 +26,7 @@ typedef struct _WIMBOOT_WALK
 {
     WimCoreCtx* Wim;
     WIMBOOT_VISIT Visit;
+    WIMBOOT_DIAGNOSTIC Diagnostic;
     void* Context;
     char* Path;
 } WIMBOOT_WALK;
@@ -83,8 +84,14 @@ int WimBootOpenImage(WimCoreCtx* Wim, uint32_t Index, WIMBOOT_IMAGE* Image)
 
     if (Index == 0)
         Index = Wim->Header.boot_index ? Wim->Header.boot_index : 1;
-    if (Index > Wim->Header.image_count || wimcore_select_image(Wim, (int)Index) != 0)
+    if (Index > Wim->Header.image_count)
         return WIMBOOT_BAD_WIM;
+    Result = wimcore_select_image(Wim, (int)Index);
+    if (Result == WIMCORE_METADATA_INTEGRITY_ERROR)
+        return WIMBOOT_INTEGRITY_ERROR;
+    if (Result != 0)
+        return WIMBOOT_BAD_WIM;
+    Result = WIMBOOT_OK;
 
     Root = wimcore_get_root(Wim, (int)Index);
     Offset = Wim->Header.lookup_table.offset;
@@ -144,13 +151,20 @@ static int WimBootVisitChildren(WIMBOOT_WALK* Walk, const WimDentry* Directory, 
             strchr(Child->name_utf8, '/') || strchr(Child->name_utf8, '\\') ||
             strcmp(Child->name_utf8, ".") == 0 || strcmp(Child->name_utf8, "..") == 0)
         {
+            if (Walk->Diagnostic)
+                Walk->Diagnostic(Walk->Context, Child->name_utf8 ? Child->name_utf8 : Walk->Path,
+                                 "invalid directory entry name", NULL);
             return WIMBOOT_BAD_WIM;
         }
 
         NameLength = strlen(Child->name_utf8);
         Length = PathLength + (PathLength ? 1 : 0) + NameLength;
         if (Length >= WIMBOOT_PATH_MAX)
+        {
+            if (Walk->Diagnostic)
+                Walk->Diagnostic(Walk->Context, Child->name_utf8, "path exceeds WIM loader limit", NULL);
             return WIMBOOT_BAD_WIM;
+        }
         if (PathLength)
             Walk->Path[PathLength] = '/';
         memcpy(Walk->Path + PathLength + (PathLength ? 1 : 0), Child->name_utf8, NameLength + 1);
@@ -172,6 +186,10 @@ static int WimBootVisitChildren(WIMBOOT_WALK* Walk, const WimDentry* Directory, 
                     ? Blob->compressed_size >= Blob->original_size
                     : Blob->compressed_size != Blob->original_size))
             {
+                if (Walk->Diagnostic)
+                    Walk->Diagnostic(Walk->Context, Walk->Path, Blob ?
+                                     "invalid or unsupported file resource flags/size" :
+                                     "file resource missing from lookup table", Blob);
                 return WIMBOOT_BAD_WIM;
             }
             Entry.Size = Blob->original_size;
@@ -180,7 +198,11 @@ static int WimBootVisitChildren(WIMBOOT_WALK* Walk, const WimDentry* Directory, 
         }
 
         if (Walk->Visit(Walk->Context, &Entry) != 0)
+        {
+            if (Walk->Diagnostic)
+                Walk->Diagnostic(Walk->Context, Walk->Path, "file visitor returned an error", NULL);
             return WIMBOOT_STOPPED;
+        }
         if (Entry.IsDirectory)
         {
             Result = WimBootVisitChildren(Walk, Child, Length);
@@ -194,6 +216,12 @@ static int WimBootVisitChildren(WIMBOOT_WALK* Walk, const WimDentry* Directory, 
 
 int WimBootWalk(WimCoreCtx* Wim, const WIMBOOT_IMAGE* Image, WIMBOOT_VISIT Visit, void* Context)
 {
+    return WimBootWalkEx(Wim, Image, Visit, Context, NULL);
+}
+
+int WimBootWalkEx(WimCoreCtx* Wim, const WIMBOOT_IMAGE* Image, WIMBOOT_VISIT Visit,
+                  void* Context, WIMBOOT_DIAGNOSTIC Diagnostic)
+{
     const WimDentry* Root;
     WIMBOOT_WALK Walk;
     int Result;
@@ -204,6 +232,7 @@ int WimBootWalk(WimCoreCtx* Wim, const WIMBOOT_IMAGE* Image, WIMBOOT_VISIT Visit
 
     Walk.Wim = Wim;
     Walk.Visit = Visit;
+    Walk.Diagnostic = Diagnostic;
     Walk.Context = Context;
     Walk.Path = (char*)Wim->Allocator.Alloc(WIMBOOT_PATH_MAX, Wim->Allocator.Context);
     if (!Walk.Path)

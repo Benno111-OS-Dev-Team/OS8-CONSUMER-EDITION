@@ -56,12 +56,13 @@ typedef struct _RD_SOURCE
     PUCHAR Memory;
     DK_DEVICE Device;
     ULONGLONG Size;
+    BOOLEAN CompatibilityRead;
 } RD_SOURCE, *PRD_SOURCE;
 
 typedef struct _RD_WIM_BUILD
 {
     const WIMBOOT_IMAGE* Image;
-    ULONG Entries;
+    ULONG Entries, CreatedEntries;
     NTSTATUS Status;
 } RD_WIM_BUILD, *PRD_WIM_BUILD;
 
@@ -114,7 +115,11 @@ RdRead(
     ULONG Chunk;
 
     if (Offset > Source->Size || Length > Source->Size - Offset)
+    {
+        OslTrace("RAM disk: read outside source: offset %I64u, length %I64u, source size %I64u",
+                 Offset, Length, Source->Size);
         return FALSE;
+    }
 
     while (Length != 0)
     {
@@ -130,8 +135,15 @@ RdRead(
                 RtlStringCchPrintfA(Line, RTL_NUMBER_OF(Line), "Reading installation media at %I64u MiB", Offset >> 20);
                 FwBootStatus(Line);
             }
-            if (!DkRead(&Source->Device, Offset, Chunk, Buffer))
+            if (!(Source->CompatibilityRead ?
+                  DkReadCompatible(&Source->Device, Offset, Chunk, Buffer) :
+                  DkRead(&Source->Device, Offset, Chunk, Buffer)))
+            {
+                OslTrace("RAM disk: %s read failed: source offset %I64u, device base %I64u, length %lu, block size %lu",
+                         Source->CompatibilityRead ? "compatible" : "normal", Offset,
+                         Source->Device.Offset, Chunk, Source->Device.BlockSize);
                 return FALSE;
+            }
         }
 
         Buffer += Chunk;
@@ -446,11 +458,14 @@ RdLoadIsoFile(
             return FALSE;
     }
 
-    if (IsDirectory || Length == 0)
+    if (IsDirectory || Length == 0 ||
+        (ULONGLONG)Block * ISO_BLOCK_SIZE > Medium->Size ||
+        Length > Medium->Size - (ULONGLONG)Block * ISO_BLOCK_SIZE)
         return FALSE;
 
     RtlZeroMemory(File, sizeof(*File));
     File->Size = Length;
+    File->CompatibilityRead = Medium->CompatibilityRead;
 
     /* A WIM is read from the medium while its volume is built, never as a whole */
     if (Length > sizeof(Magic) &&
@@ -467,7 +482,13 @@ RdLoadIsoFile(
     if (!File->Memory)
         return FALSE;
 
-    return RdRead(Medium, (ULONGLONG)Block * ISO_BLOCK_SIZE, File->Memory, Length);
+    if (!RdRead(Medium, (ULONGLONG)Block * ISO_BLOCK_SIZE, File->Memory, Length))
+    {
+        FwFreePages(File->Memory, Length);
+        RtlZeroMemory(File, sizeof(*File));
+        return FALSE;
+    }
+    return TRUE;
 }
 
 static
@@ -656,6 +677,25 @@ RdWimCount(
 }
 
 static
+VOID
+RdWimDiagnostic(
+    void* Context,
+    const char* Path,
+    const char* Reason,
+    const WimBlob* Blob)
+{
+    PRD_WIM_BUILD Build = Context;
+    OslTrace("RAM disk: WIM entry %lu rejected: %s",
+             (Build->Image ? Build->CreatedEntries : Build->Entries) + 1, Reason);
+    OslTrace("RAM disk: WIM path: %s", Path);
+    if (Blob)
+    {
+        OslTrace("RAM disk: resource offset %I64u, stored %I64u bytes, original %I64u bytes, flags 0x%02x",
+                 Blob->offset, Blob->compressed_size, Blob->original_size, (ULONG)Blob->flags);
+    }
+}
+
+static
 int
 RdWimCreate(
     void* Context,
@@ -684,6 +724,7 @@ RdWimCreate(
         OslTrace("RAM disk: %s could not be created (0x%lx)", Entry->Path, Build->Status);
         return 1;
     }
+    ++Build->CreatedEntries;
     return 0;
 }
 
@@ -750,6 +791,8 @@ RdStreamWim(
         Bytes = (ULONG)min(File->Size - Done, (ULONGLONG)RD_COPY_CHUNK);
         Success = RdRead(File, Done, Chunk, Bytes) &&
                   NT_SUCCESS(NtfsBlWriteFileAt(Handle, Done, Chunk, Bytes));
+        if (!Success)
+            OslTrace("RAM disk: copying WIM failed at offset %I64u (%lu bytes)", Done, Bytes);
     }
 
     NtfsBlCloseFile(Handle);
@@ -793,7 +836,8 @@ BOOLEAN
 RdBuildWimVolume(
     _In_ PRD_SOURCE File,
     _In_opt_ PRD_SOURCE Medium,
-    _In_reads_bytes_opt_(ISO_BLOCK_SIZE) const UCHAR* Descriptor,
+    _Inout_opt_ PUCHAR Descriptor,
+    _In_ PCWSTR SourcePath,
     _In_ PCSTR FileName,
     _Out_ PULONGLONG Length)
 {
@@ -805,22 +849,79 @@ RdBuildWimVolume(
     ULONGLONG VolumeBytes;
     ULONG Signature;
     BOOLEAN Success = FALSE;
+    int Result;
+    ULONG Attempt;
+    RD_SOURCE RetryFile;
+    PCSTR Stage = "header/lookup table";
 
-    RtlZeroMemory(&Build, sizeof(Build));
-    wimcore_init(&Wim);
-    if ((File->Memory
-            ? wimcore_open_memory(&Wim, &Allocator, File->Memory, File->Size)
-            : wimcore_open(&Wim, &Allocator, RdWimRead, File, File->Size)) != 0 ||
-        WimBootOpen(&Wim, &Image) != WIMBOOT_OK ||
-        WimBootWalk(&Wim, &Image, RdWimCount, &Build) != WIMBOOT_OK)
+    for (Attempt = 0; ; ++Attempt)
     {
-        FwPrint(L"The WIM image cannot be used.\r\n");
-        goto Done;
+        RtlZeroMemory(&Build, sizeof(Build));
+        wimcore_init(&Wim);
+        Stage = "header/lookup table";
+        Result = File->Memory
+            ? wimcore_open_memory(&Wim, &Allocator, File->Memory, File->Size)
+            : wimcore_open(&Wim, &Allocator, RdWimRead, File, File->Size);
+        if (Result == 0)
+        {
+            Stage = "boot image metadata";
+            Result = WimBootOpen(&Wim, &Image);
+        }
+        if (Result == WIMBOOT_OK)
+        {
+            Stage = "file tree validation";
+            Result = WimBootWalkEx(&Wim, &Image, RdWimCount, &Build, RdWimDiagnostic);
+        }
+        if (Result == WIMBOOT_OK)
+        {
+            OslTrace("RAM disk: validated boot image %lu, %lu WIM entries, %I64u bytes",
+                     Image.ImageIndex, Build.Entries, File->Size);
+            break;
+        }
+
+        OslTrace("RAM disk: WIM %s failed (result %d) after %lu entries%s",
+                 Stage, Result, Build.Entries, Result == WIMBOOT_INTEGRITY_ERROR ?
+                 ": metadata SHA-1 mismatch" : "");
+        if (Attempt != 0 || !Medium || File->CompatibilityRead)
+        {
+            FwPrint(L"WIM validation failed during %hs (code %d, %lu entries).\r\n",
+                    Stage, Result, Build.Entries);
+            if (Result == WIMBOOT_INTEGRITY_ERROR)
+                FwPrint(L"The installation WIM metadata checksum does not match.\r\n");
+            goto Done;
+        }
+
+        /* Retry before allocating the destination volume. Re-read the ISO
+         * descriptor and directory as well, so no cached metadata from
+         * the failed attempt survives. Never relax WIM validation. */
+        wimcore_close(&Wim);
+        FwBootStatus("RAM disk: retrying installation media in USB compatibility mode");
+        OslTrace("RAM disk: retry using fresh ISO reads, no cache, low-memory 32 KiB transfers");
+        Medium->CompatibilityRead = TRUE;
+        Medium->Size = Medium->Device.Length;
+        RtlZeroMemory(&RetryFile, sizeof(RetryFile));
+        if (!RdOpenIso(Medium, Descriptor) ||
+            !RdLoadIsoFile(Medium, Descriptor, SourcePath, &RetryFile) ||
+            !RdIsWim(&RetryFile))
+        {
+            if (RetryFile.Memory)
+                FwFreePages(RetryFile.Memory, (SIZE_T)RetryFile.Size);
+            wimcore_init(&Wim);
+            FwPrint(L"USB compatibility retry could not locate a valid WIM source.\r\n");
+            goto Done;
+        }
+
+        if (File->Memory)
+            FwFreePages(File->Memory, (SIZE_T)File->Size);
+        *File = RetryFile;
     }
 
     RdSkipRootName = FileName;
     if (Medium && !RdCopyIso(Medium, Descriptor, &Payload))
+    {
+        FwPrint(L"Could not enumerate ISO installation files.\r\n");
         goto Done;
+    }
 
     VolumeBytes = ALIGN_UP_BY(File->Size, RD_MAX_CLUSTER) + Payload + RD_VOLUME_FIXED +
                   (ULONGLONG)Build.Entries * RD_VOLUME_ENTRY + RD_VOLUME_SLACK;
@@ -850,6 +951,7 @@ RdBuildWimVolume(
                                        L"OS")) ||
         !RdMountNtfs(RdBase, RD_VOLUME_START, VolumeBytes))
     {
+        FwPrint(L"Could not format or mount the temporary NTFS volume.\r\n");
         goto Done;
     }
 
@@ -859,10 +961,20 @@ RdBuildWimVolume(
     FwBootStatus("RAM disk: loading files (0%)");
     Build.Image = &Image;
     Build.Status = STATUS_SUCCESS;
-    if (!RdStreamWim(File, FileName) ||
-        !RdRegisterWim(&Image, FileName, Signature) ||
-        WimBootWalk(&Wim, &Image, RdWimCreate, &Build) != WIMBOOT_OK)
+    if (!RdStreamWim(File, FileName))
     {
+        FwPrint(L"Could not copy the WIM file into the RAM disk.\r\n");
+        goto Done;
+    }
+    if (!RdRegisterWim(&Image, FileName, Signature))
+    {
+        FwPrint(L"Could not register the WIM backing file.\r\n");
+        goto Done;
+    }
+    Result = WimBootWalkEx(&Wim, &Image, RdWimCreate, &Build, RdWimDiagnostic);
+    if (Result != WIMBOOT_OK)
+    {
+        FwPrint(L"Could not create WIM files (code %d, status 0x%lx).\r\n", Result, Build.Status);
         goto Done;
     }
 
@@ -892,6 +1004,7 @@ OslBuildRamdisk(
     _In_reads_bytes_opt_(ImageSize) PVOID Image,
     _In_ ULONG ImageSize,
     _In_ ULONGLONG ExtraBytes,
+    _In_ BOOLEAN CompatibilityRead,
     _Out_ PDK_DEVICE Device)
 {
     UCHAR Descriptor[ISO_BLOCK_SIZE];
@@ -905,7 +1018,7 @@ OslBuildRamdisk(
     ULONGLONG ImageOffset = 0, ImageLength = 0;
     ULONG FileSize = 0;
     ULONG i;
-    BOOLEAN HaveMedium = FALSE;
+    BOOLEAN HaveMedium = FALSE, HaveBootMedium = FALSE;
     BOOLEAN DiskImage = FALSE;
     BOOLEAN WimVolume = FALSE;
     BOOLEAN Success;
@@ -913,6 +1026,7 @@ OslBuildRamdisk(
     RtlZeroMemory(&Medium, sizeof(Medium));
     RtlZeroMemory(&File, sizeof(File));
     Parent.Ramdisk = FALSE;
+    Medium.CompatibilityRead = CompatibilityRead;
     RdTotalBytes = MAXULONGLONG;
 
     for (Leaf = Path, i = 0; Path[i] != UNICODE_NULL; i++)
@@ -933,8 +1047,11 @@ OslBuildRamdisk(
     else if (Parent.Type == BcdDeviceBoot)
     {
         FwBootStatus("RAM disk: locating installation media");
-        if (FwGetBootMedium(&Medium.Device))
+        HaveBootMedium = FwGetBootMedium(&Medium.Device);
+        if (HaveBootMedium)
         {
+            if (CompatibilityRead)
+                OslTrace("RAM disk: USBCOMPAT forced; using uncached low-memory ISO reads");
             FwBootStatus("RAM disk: checking ISO installation media");
             Medium.Size = Medium.Device.Length;
             HaveMedium = RdOpenIso(&Medium, Descriptor);
@@ -946,17 +1063,39 @@ OslBuildRamdisk(
         FwBootStatus("RAM disk: opening and reading installation image");
         OslTrace("RAM disk: reading %ls", Path);
         if (Parent.Type == BcdDeviceBoot)
-            File.Memory = FwReadBootFile(Path, &FileSize);
+        {
+            if (!CompatibilityRead || !HaveMedium)
+                File.Memory = FwReadBootFile(Path, &FileSize);
+        }
         else if (DkOpenBcdDevice(&Parent, &ParentDevice))
             File.Memory = FsReadFile(&ParentDevice, Path, &FileSize);
 
         File.Size = FileSize;
-        OslTrace("RAM disk: %ls is %lu bytes", Path, FileSize);
+        if (File.Memory)
+            OslTrace("RAM disk: firmware/file read returned %lu bytes for %ls", FileSize, Path);
+        else if (CompatibilityRead && HaveMedium)
+            OslTrace("RAM disk: using direct ISO blocks for %ls (USBCOMPAT)", Path);
+        else
+            OslTrace("RAM disk: %ls was not readable through the boot filesystem; trying ISO blocks", Path);
         if (!File.Memory)
         {
             FwBootStatus("RAM disk: attempting direct ISO file read");
             if (!HaveMedium || !RdLoadIsoFile(&Medium, Descriptor, Path, &File))
+            {
                 File.Size = 0;
+                if (HaveBootMedium && !Medium.CompatibilityRead)
+                {
+                    FwBootStatus("RAM disk: retrying ISO discovery in USB compatibility mode");
+                    Medium.CompatibilityRead = TRUE;
+                    Medium.Size = Medium.Device.Length;
+                    HaveMedium = RdOpenIso(&Medium, Descriptor);
+                    if (HaveMedium && !RdLoadIsoFile(&Medium, Descriptor, Path, &File))
+                        File.Size = 0;
+                }
+            }
+            if (File.Size)
+                OslTrace("RAM disk: ISO source %I64u bytes, device offset %I64u, block size %lu",
+                         File.Size, File.Device.Offset, File.Device.BlockSize);
         }
     }
 
@@ -985,7 +1124,7 @@ OslBuildRamdisk(
         Success = RdBuildWimVolume(&File,
                                    HaveMedium ? &Medium : NULL,
                                    HaveMedium ? Descriptor : NULL,
-                                   FileName,
+                                   Path, FileName,
                                    &ImageLength);
     }
     else if (RdIsDiskImage(&File, &ImageOffset, &ImageLength))

@@ -19,6 +19,7 @@ extern "C" {
 #define WIMBOOT_BAD_WIM         2
 #define WIMBOOT_NO_MEMORY       3
 #define WIMBOOT_STOPPED         4
+#define WIMBOOT_INTEGRITY_ERROR 5
 
 #define WIMBOOT_POINTER_SIZE    96
 
@@ -45,6 +46,9 @@ typedef struct _WIMBOOT_ENTRY
 
 typedef int (*WIMBOOT_VISIT)(void* Context, const WIMBOOT_ENTRY* Entry);
 
+/* Diagnostic arguments are valid only during the callback; Blob may be NULL. */
+typedef void (*WIMBOOT_DIAGNOSTIC)(void* Context, const char* Path,
+                                   const char* Reason, const WimBlob* Blob);
 typedef int (*WIMBOOT_WRITE)(void* Context, const WIMBOOT_ENTRY* Entry, const uint8_t* Data);
 
 int WimBootOpen(WimCoreCtx* Wim, WIMBOOT_IMAGE* Image);
@@ -54,6 +58,9 @@ int WimBootOpenImage(WimCoreCtx* Wim, uint32_t Index, WIMBOOT_IMAGE* Image);
 int WimBootExtract(WimCoreCtx* Wim, const WIMBOOT_IMAGE* Image, WIMBOOT_WRITE Write, void* Context);
 
 int WimBootWalk(WimCoreCtx* Wim, const WIMBOOT_IMAGE* Image, WIMBOOT_VISIT Visit, void* Context);
+
+int WimBootWalkEx(WimCoreCtx* Wim, const WIMBOOT_IMAGE* Image, WIMBOOT_VISIT Visit,
+                  void* Context, WIMBOOT_DIAGNOSTIC Diagnostic);
 
 void WimBootPointer(uint8_t Buffer[WIMBOOT_POINTER_SIZE], const WIMBOOT_IMAGE* Image, const WIMBOOT_ENTRY* Entry);
 

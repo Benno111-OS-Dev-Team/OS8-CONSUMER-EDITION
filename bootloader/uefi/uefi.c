@@ -397,24 +397,97 @@ FwReadBlocks(
     _Out_ PVOID Buffer)
 {
     EFI_BLOCK_IO_PROTOCOL* BlockIo = Firmware;
-    EFI_STATUS Status;
+    EFI_BLOCK_IO_MEDIA* Media = BlockIo->Media;
+    EFI_STATUS Status = EFI_INVALID_PARAMETER;
+    UINT32 MediaId = Media->MediaId, BlockSize = Media->BlockSize;
+    ULONG Alignment = max(Media->IoAlign, 1);
+    ULONG Limit, Chunk, Remaining = Count;
+    SIZE_T AllocationSize;
+    PUCHAR Raw, Bounce, Output = Buffer;
+    BOOLEAN RetriedSingle = FALSE;
 
-    Status = BlockIo->ReadBlocks(BlockIo,
-                                 BlockIo->Media->MediaId,
-                                 Block,
-                                 (UINTN)Count * BlockIo->Media->BlockSize,
-                                 Buffer);
-    if (EFI_ERROR(Status))
+    if (!Count)
+        return TRUE;
+    if (!Media->MediaPresent || !BlockSize ||
+        Count > (SIZE_T)-1 / BlockSize ||
+        Block > MAXULONGLONG - (Count - 1) ||
+        (Alignment & (Alignment - 1)))
     {
-        DbgPrint("UEFI: block device %p could not read %lu blocks at block %llu (Status %llx)\n",
-                 BlockIo,
-                 (unsigned long)Count,
-                 (unsigned long long)Block,
-                 (unsigned long long)Status);
+        DbgPrint("UEFI: invalid block read request at LBA %llu, %lu blocks (block size %lu, alignment %lu, media present %u)\n",
+                 (unsigned long long)Block, (unsigned long)Count, (unsigned long)BlockSize,
+                 (unsigned long)Alignment, (unsigned int)Media->MediaPresent);
         return FALSE;
     }
 
-    return TRUE;
+    /* UEFI Block I/O requires an aligned buffer and whole blocks. Keep the
+     * existing fast path on firmware that supports the caller's request. */
+    if (FwBufferAligned(Firmware, Buffer))
+    {
+        Status = BlockIo->ReadBlocks(BlockIo, MediaId, Block,
+                                     (UINTN)Count * BlockSize, Buffer);
+        if (!EFI_ERROR(Status) && Media->MediaId == MediaId)
+            return TRUE;
+        if (Media->MediaId != MediaId || Status == EFI_MEDIA_CHANGED || Status == EFI_NO_MEDIA)
+        {
+            DbgPrint("UEFI: media changed or removed at LBA %llu, %lu blocks, status %llx\n",
+                     (unsigned long long)Block, (unsigned long)Count, (unsigned long long)Status);
+            return FALSE;
+        }
+    }
+
+    DbgPrint("UEFI: read at LBA %llu, %lu blocks (%lu bytes/block), alignment %lu, status %llx; retrying with small aligned transfers\n",
+             (unsigned long long)Block, (unsigned long)Count, (unsigned long)BlockSize,
+             (unsigned long)Alignment, (unsigned long long)Status);
+
+    /* Some older firmware has stricter transfer or DMA constraints than it
+     * advertises. Retry into a low-memory, correctly aligned scratch area
+     * and reduce the transfer size on failure down to a single block. */
+    Limit = max(1, 0x8000 / BlockSize);
+    if (Limit > Count)
+        Limit = Count;
+    if (Alignment > 0x100000 || BlockSize > 0x10000)
+        return FALSE;
+    AllocationSize = (SIZE_T)Limit * BlockSize + Alignment - 1;
+    Raw = FwAllocatePagesBelow(AllocationSize, 0x100000000ULL);
+    if (!Raw)
+    {
+        DbgPrint("UEFI: unable to allocate aligned low-memory read buffer\n");
+        return FALSE;
+    }
+    Bounce = (PUCHAR)(((ULONG_PTR)Raw + Alignment - 1) & ~((ULONG_PTR)Alignment - 1));
+    while (Remaining)
+    {
+        Chunk = min(Remaining, Limit);
+        if (Media->MediaId != MediaId || Media->BlockSize != BlockSize || !Media->MediaPresent)
+            break;
+        Status = BlockIo->ReadBlocks(BlockIo, MediaId, Block, (UINTN)Chunk * BlockSize, Bounce);
+        if (Media->MediaId != MediaId || Status == EFI_MEDIA_CHANGED || Status == EFI_NO_MEDIA)
+            break;
+        if (EFI_ERROR(Status))
+        {
+            DbgPrint("UEFI: retry LBA %llu, %lu blocks, status %llx\n",
+                     (unsigned long long)Block, (unsigned long)Chunk, (unsigned long long)Status);
+            if (Chunk > 1)
+                Limit = max(1, Chunk / 2);
+            else if (!RetriedSingle)
+                RetriedSingle = TRUE;
+            else
+                break;
+            continue;
+        }
+        RtlCopyMemory(Output, Bounce, (SIZE_T)Chunk * BlockSize);
+        Output += (SIZE_T)Chunk * BlockSize;
+        Block += Chunk;
+        Remaining -= Chunk;
+        RetriedSingle = FALSE;
+    }
+    FwFreePages(Raw, AllocationSize);
+    if (Remaining)
+        DbgPrint("UEFI: read failed at LBA %llu, %lu blocks still unread, status %llx\n",
+                 (unsigned long long)Block, (unsigned long)Remaining, (unsigned long long)Status);
+    else
+        DbgPrint("UEFI: smaller transfer retry succeeded\n");
+    return Remaining == 0;
 }
 
 BOOLEAN
@@ -524,19 +597,34 @@ FwReadFileChunks(
     _In_ UINTN Size)
 {
     CHAR Line[FW_FILE_NAME_CHARS + 64];
-    UINTN Done = 0, Chunk;
+    UINTN Done = 0, Chunk, Limit = FW_READ_CHUNK, Requested;
+    EFI_STATUS Status;
+    BOOLEAN Retried = FALSE;
 
     while (Done < Size)
     {
-        Chunk = min(Size - Done, FW_READ_CHUNK);
+        Chunk = Requested = min(Size - Done, Limit);
         if (FwBootProgressEnabled && Size > FW_READ_CHUNK)
         {
             RtlStringCchPrintfA(Line, RTL_NUMBER_OF(Line), "Reading image: %I64u / %I64u MiB (next read)",
                                 (ULONGLONG)Done >> 20, (ULONGLONG)Size >> 20);
             FwBootStatus(Line);
         }
-        if (EFI_ERROR(File->Read(File, &Chunk, Data + Done)) || Chunk == 0)
-            return FALSE;
+        Status = File->Read(File, &Chunk, Data + Done);
+        if (EFI_ERROR(Status) || Chunk == 0 || Chunk > Requested)
+        {
+            DbgPrint("UEFI file read: %ls offset %llu, requested %llu, returned %llu, status %llx\n",
+                     Path, (unsigned long long)Done, (unsigned long long)Requested,
+                     (unsigned long long)Chunk, (unsigned long long)Status);
+            if (Status == EFI_MEDIA_CHANGED || Status == EFI_NO_MEDIA ||
+                (Requested <= 0x8000 && Retried) ||
+                EFI_ERROR(File->SetPosition(File, Done)))
+                return FALSE;
+            Limit = Requested > 0x8000 ? max(0x8000, Requested / 2) : Requested;
+            Retried = TRUE;
+            continue;
+        }
+        Retried = FALSE;
 
         Done += Chunk;
         if (Size > FW_READ_CHUNK)
@@ -566,6 +654,7 @@ FwReadDeviceFile(
         UINT8 Buffer[sizeof(EFI_FILE_INFO) + FW_FILE_NAME_CHARS * sizeof(CHAR16)];
     } FileInfo;
     UINTN Length;
+    EFI_STATUS Status;
     PVOID Data = NULL;
 
     *Size = 0;
@@ -579,10 +668,12 @@ FwReadDeviceFile(
         return NULL;
     }
 
-    if (!EFI_ERROR(Root->Open(Root, &File, (CHAR16*)Path, EFI_FILE_MODE_READ, 0)))
+    Status = Root->Open(Root, &File, (CHAR16*)Path, EFI_FILE_MODE_READ, 0);
+    if (!EFI_ERROR(Status))
     {
         Length = sizeof(FileInfo);
-        if (!EFI_ERROR(File->GetInfo(File, &FwFileInfoGuid, &Length, &FileInfo)) &&
+        Status = File->GetInfo(File, &FwFileInfoGuid, &Length, &FileInfo);
+        if (!EFI_ERROR(Status) &&
             FileInfo.Info.FileSize != 0 &&
             FileInfo.Info.FileSize <= MAXULONG)
         {
@@ -598,10 +689,16 @@ FwReadDeviceFile(
 
             if (Data)
                 *Size = (ULONG)Length;
+            else
+                DbgPrint("UEFI: unable to allocate or read %ls (%llu bytes)\n", Path, (unsigned long long)Length);
         }
-
+        else
+            DbgPrint("UEFI: file information for %ls failed or size unsupported (status %llx)\n",
+                     Path, (unsigned long long)Status);
         File->Close(File);
     }
+    else
+        DbgPrint("UEFI: firmware filesystem could not open %ls (status %llx)\n", Path, (unsigned long long)Status);
 
     Root->Close(Root);
     return Data;

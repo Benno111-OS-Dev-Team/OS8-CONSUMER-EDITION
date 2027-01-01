@@ -25,6 +25,15 @@ DkRead(
     _In_ ULONG Length,
     _Out_writes_bytes_(Length) PVOID Buffer);
 
+/* Conservative read path for installation media: no cache or direct DMA
+ * into caller buffers, at most 32 KiB per transfer (or one larger block). */
+BOOLEAN
+DkReadCompatible(
+    _In_ PDK_DEVICE Device,
+    _In_ ULONGLONG Offset,
+    _In_ ULONG Length,
+    _Out_writes_bytes_(Length) PVOID Buffer);
+
 BOOLEAN
 DkWrite(
     _In_ PDK_DEVICE Device,

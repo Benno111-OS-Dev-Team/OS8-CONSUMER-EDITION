@@ -162,6 +162,7 @@ OslBuildRamdisk(
     _In_reads_bytes_opt_(ImageSize) PVOID Image,
     _In_ ULONG ImageSize,
     _In_ ULONGLONG ExtraBytes,
+    _In_ BOOLEAN CompatibilityRead,
     _Out_ PDK_DEVICE Device);
 
 BOOLEAN

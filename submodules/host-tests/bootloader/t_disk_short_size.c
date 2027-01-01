@@ -24,6 +24,9 @@ static const UCHAR TestDiskId[16] = {1, 2, 3}, TestPartitionId[16] = {4, 5, 6};
 static struct { ULONGLONG Reported, Sectors; } TestDisks[2];
 static ULONG TestDiskCount;
 static int Checks, Failures;
+static ULONG LargestRead;
+static ULONGLONG AllocationLimit;
+static BOOLEAN ChangeReadData;
 
 #define CHECK(Condition, ...) \
     do { Checks++; if (!(Condition)) { printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); Failures++; } } while (0)
@@ -38,6 +41,7 @@ BOOLEAN FwReadBlocks(PVOID Firmware, ULONGLONG Block, ULONG Count, PVOID Buffer)
     ULONGLONG Sectors = TestDisks[(PUCHAR)Firmware - TestHead].Sectors;
     PUCHAR Output = Buffer;
 
+    if (Count > LargestRead) LargestRead = Count;
     if (Block >= Sectors || Count > Sectors - Block)
         return FALSE;
     for (; Count != 0; Count--, Block++, Output += TEST_SECTOR)
@@ -45,7 +49,7 @@ BOOLEAN FwReadBlocks(PVOID Firmware, ULONGLONG Block, ULONG Count, PVOID Buffer)
         if (Block < sizeof(TestHead) / TEST_SECTOR)
             memcpy(Output, TestHead + Block * TEST_SECTOR, TEST_SECTOR);
         else
-            memset(Output, TestByte(Block), TEST_SECTOR);
+            memset(Output, TestByte(Block) ^ (ChangeReadData ? 0x80 : 0), TEST_SECTOR);
     }
     return TRUE;
 }
@@ -73,6 +77,7 @@ BOOLEAN FwGetDisk(ULONG Index, PDK_DEVICE Disk)
 PVOID FwAllocate(SIZE_T Size) { return malloc(Size); }
 VOID FwFree(PVOID Memory) { free(Memory); }
 PVOID FwAllocatePages(SIZE_T Size) { return malloc(Size); }
+PVOID FwAllocatePagesBelow(SIZE_T Size, ULONGLONG MaxAddress) { AllocationLimit = MaxAddress; return malloc(Size); }
 BOOLEAN FwFlushBlocks(PVOID Firmware) { UNREFERENCED_PARAMETER(Firmware); return TRUE; }
 BOOLEAN FwBufferAligned(PVOID Firmware, PVOID Buffer) { UNREFERENCED_PARAMETER(Firmware); UNREFERENCED_PARAMETER(Buffer); return TRUE; }
 BOOLEAN FwRescanDisks(VOID) { return FALSE; }
@@ -178,6 +183,36 @@ static VOID TestFound(BCD_DEVICE_TYPE Type, ULONGLONG Sectors, ULONG DiskIndex, 
     CHECK(!DkRead(&Partition, Sectors * TEST_SECTOR, sizeof(Sector), Sector), "%s: read past the partition", What);
 }
 
+static VOID TestCompatibleRead(void)
+{
+    DK_DEVICE Disk;
+    UCHAR Original[TEST_SECTOR], Fresh[TEST_SECTOR], LongRead[65537];
+    ULONGLONG Offset = (ULONGLONG)TEST_START * TEST_SECTOR + 3;
+    ULONG i;
+
+    TestSetDisk(0, TEST_SECTORS, TEST_SECTORS);
+    FwGetDisk(0, &Disk);
+    memset(DkCacheTags, 0, sizeof(DkCacheTags));
+    CHECK(DkRead(&Disk, Offset, sizeof(Original), Original), "could not prime ordinary cache");
+    ChangeReadData = TRUE;
+    CHECK(DkRead(&Disk, Offset, sizeof(Fresh), Fresh) &&
+          memcmp(Original, Fresh, sizeof(Fresh)) == 0, "ordinary cache unexpectedly refreshed");
+    CHECK(DkReadCompatible(&Disk, Offset, sizeof(Fresh), Fresh) &&
+          Fresh[0] == (UCHAR)(Original[0] ^ 0x80), "compatibility read reused stale cached bytes");
+    CHECK(AllocationLimit == 0x100000000ULL, "compatibility buffer did not request low memory");
+    LargestRead = 0;
+    CHECK(DkReadCompatible(&Disk, Offset, sizeof(LongRead), LongRead), "unaligned multi-transfer read failed");
+    CHECK(LargestRead <= 64, "read exceeded 32 KiB");
+    for (i = 0; i < sizeof(LongRead); ++i)
+    {
+        if (LongRead[i] != (UCHAR)(TestByte((Offset + i) / TEST_SECTOR) ^ 0x80))
+            break;
+    }
+    CHECK(i == sizeof(LongRead), "compatibility transfer returned incorrect data at byte %u", i);
+    CHECK(!DkReadCompatible(&Disk, Disk.Length - 1, 2, Fresh), "compatibility read crossed the device end");
+    ChangeReadData = FALSE;
+}
+
 int main(void)
 {
     DK_DEVICE Partition;
@@ -226,6 +261,8 @@ int main(void)
         TestFound(BcdDeviceGptPartition, TEST_SECTORS - 33 - TEST_START, 1, Pass ? "GPT, copy, short size" : "GPT, copy");
     }
 
+    TestCompatibleRead();
+    free(DkCompatibilityBounce);
     free(DkCache);
     free(DkBounce);
     printf("%d checks, %d failures\n", Checks, Failures);
