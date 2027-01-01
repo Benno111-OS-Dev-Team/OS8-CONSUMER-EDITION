@@ -353,6 +353,10 @@ typedef struct _SOFTGPU_DEVICE
      */
     PVOID               PlatformContext;
     PVOID               PlatformServicesContext;
+    /* Optional passive-level guest-to-display transfer, with CPU fallback. */
+    NTSTATUS (*PlatformPresentPrimary)(struct _SOFTGPU_DEVICE *Device,
+                                      const VOID *Source, SIZE_T SourceSize,
+                                      ULONG Pitch, ULONG Width, ULONG Height);
     BOOLEAN             PlatformDirectScanout;
     BOOLEAN             PlatformSystemDisplay;
     BOOLEAN             PlatformHardwarePointer;

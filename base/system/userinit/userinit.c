@@ -26,6 +26,9 @@
 
 #include "userinit.h"
 #include <userenv.h>
+#include <setupapi.h>
+#include <cfgmgr32.h>
+#include <cfg.h>
 #include <libernt/liveinstall.h>
 
 #define CMP_MAGIC  0x01234567
@@ -610,6 +613,85 @@ NotifyLogon(VOID)
     FreeLibrary(hModule);
 }
 
+/* Report actual PnP display-start problems, rather than treating a healthy
+ * machine using the generic adapter (or a deliberately disabled GPU) as an error. */
+static VOID
+NotifyDisplayDriverFailure(VOID)
+{
+    static const GUID DisplayClass = {0x4d36e968, 0xe325, 0x11ce,
+                                      {0xbf, 0xc1, 0x08, 0x00, 0x2b, 0xe1, 0x03, 0x18}};
+    HDEVINFO Devices;
+    SP_DEVINFO_DATA Info;
+    DISPLAY_DEVICEW Display;
+    ULONG Status, Problem;
+    DWORD Index;
+    WCHAR Name[256] = L"Display adapter", Message[768];
+    BOOL Failed = FALSE, BasicDisplay = FALSE;
+
+    if (IsConsoleShell() || GetSystemMetrics(SM_CLEANBOOT))
+        return;
+
+    Devices = SetupDiGetClassDevsW(&DisplayClass, NULL, NULL, DIGCF_PRESENT);
+    if (Devices == INVALID_HANDLE_VALUE)
+        return;
+
+    Info.cbSize = sizeof(Info);
+    for (Index = 0; SetupDiEnumDeviceInfo(Devices, Index, &Info); ++Index)
+    {
+        if (CM_Get_DevNode_Status(&Status, &Problem, Info.DevInst, 0) != CR_SUCCESS ||
+            !(Status & DN_HAS_PROBLEM))
+            continue;
+
+        switch (Problem)
+        {
+            case CM_PROB_FAILED_START:
+            case CM_PROB_FAILED_ADD:
+            case CM_PROB_FAILED_DRIVER_ENTRY:
+            case CM_PROB_DRIVER_FAILED_LOAD:
+            case CM_PROB_FAILED_POST_START:
+            case CM_PROB_DRIVER_BLOCKED:
+                Failed = TRUE;
+                break;
+            default:
+                continue;
+        }
+
+        if (!SetupDiGetDeviceRegistryPropertyW(Devices, &Info, SPDRP_FRIENDLYNAME,
+                                               NULL, (PBYTE)Name, sizeof(Name), NULL) &&
+            !SetupDiGetDeviceRegistryPropertyW(Devices, &Info, SPDRP_DEVICEDESC,
+                                               NULL, (PBYTE)Name, sizeof(Name), NULL))
+            StringCchCopyW(Name, ARRAYSIZE(Name), L"Display adapter");
+        Name[ARRAYSIZE(Name) - 1] = UNICODE_NULL;
+        break;
+    }
+    SetupDiDestroyDeviceInfoList(Devices);
+    if (!Failed)
+        return;
+
+    for (Index = 0; ; ++Index)
+    {
+        ZeroMemory(&Display, sizeof(Display));
+        Display.cb = sizeof(Display);
+        if (!EnumDisplayDevicesW(NULL, Index, &Display, 0))
+            break;
+        if ((Display.StateFlags & DISPLAY_DEVICE_ATTACHED_TO_DESKTOP) &&
+            (!_wcsicmp(Display.DeviceString, L"OS Basic Display Adapter") ||
+             !_wcsicmp(Display.DeviceString, L"OS Basic Display Driver")))
+        {
+            BasicDisplay = TRUE;
+            break;
+        }
+    }
+
+    StringCchPrintfW(Message, ARRAYSIZE(Message),
+                     L"The display driver for %s failed to start (device problem code %lu).\n\n%s"
+                     L"\n\nCheck Device Manager for details and install a compatible display driver.",
+                     Name, Problem, BasicDisplay ?
+                     L"OS is using the generic Basic Display driver. Graphics acceleration and available resolutions may be limited." :
+                     L"OS will continue using the available display driver.");
+    MessageBoxW(NULL, Message, L"OS display driver recovery", MB_OK | MB_ICONWARNING | MB_SETFOREGROUND);
+}
+
 /*
  * Expands the path for the ReactOS Installer "reactos.exe".
  */
@@ -867,7 +949,10 @@ wWinMain(IN HINSTANCE hInst,
         DestroyEnvironmentBlock(pEnvironment);
     SignalUserDesktopReady();
     if (!bIsLiveCD && Success)
+    {
         NotifyLogon();
+        NotifyDisplayDriverFailure();
+    }
 
     return 0;
 }

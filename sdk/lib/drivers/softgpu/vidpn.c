@@ -1512,6 +1512,16 @@ SoftGpuCopyCurrentPrimaryToScanout(
         }
         else
         {
+            /* The native provider may transfer the primary directly to its
+             * display engine. A hardware cursor avoids stale software-cursor
+             * backing pixels in the legacy framebuffer. */
+            if (Device->PlatformHardwarePointer && Device->PlatformPresentPrimary)
+            {
+                Status = Device->PlatformPresentPrimary(Device, Snapshot.Source,
+                         Snapshot.SourceSize, Snapshot.SourcePitch, Snapshot.Width, Snapshot.Height);
+                if (NT_SUCCESS(Status))
+                    goto Complete;
+            }
             Status = SoftGpu2dCopyRect(Snapshot.Source,
                                        Snapshot.SourceSize,
                                        Snapshot.SourcePitch,

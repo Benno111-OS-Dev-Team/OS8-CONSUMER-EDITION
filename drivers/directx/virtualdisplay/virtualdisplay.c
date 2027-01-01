@@ -141,6 +141,8 @@ SoftGpuPlatformQueryStart(PSOFTGPU_DEVICE Device, PDXGK_INTERFACE Interface,
     KeInitializeEvent(&Context->Wake, SynchronizationEvent, FALSE);
     KeInitializeEvent(&Context->Done, NotificationEvent, FALSE);
     Device->PlatformContext = Context;
+    Device->PlatformPresentPrimary = Context->PresentPrimary;
+    Device->PlatformHardwarePointer = Context->UpdatePointer != NULL;
     return STATUS_SUCCESS;
 }
 
@@ -182,6 +184,8 @@ SoftGpuPlatformStopScanout(PSOFTGPU_DEVICE Device)
         KeWaitForSingleObject(&Context->Done, Executive, KernelMode, FALSE, NULL);
     }
     Device->PlatformContext = NULL;
+    Device->PlatformPresentPrimary = NULL;
+    Device->PlatformHardwarePointer = FALSE;
     return VdispClose(Context);
 }
 
@@ -194,7 +198,10 @@ SoftGpuPlatformScanoutWritten(PSOFTGPU_DEVICE Device, const RECT *Rect)
         return;
     Context = Device->PlatformContext;
     if (Context && !ReadNoFence(&Context->Stop))
+    {
+        InterlockedExchange(&Context->HardwareFrame, 0);
         KeSetEvent(&Context->Wake, IO_NO_INCREMENT, FALSE);
+    }
 }
 
 ULONG
@@ -242,8 +249,9 @@ NTSTATUS
 SoftGpuPlatformUpdatePointer(
     _Inout_ PSOFTGPU_DEVICE Device)
 {
-    UNREFERENCED_PARAMETER(Device);
-    return STATUS_NOT_SUPPORTED;
+    VDISP_CONTEXT *Context = Device->PlatformContext;
+    return Context && Context->UpdatePointer ?
+           Context->UpdatePointer(Device) : STATUS_NOT_SUPPORTED;
 }
 
 

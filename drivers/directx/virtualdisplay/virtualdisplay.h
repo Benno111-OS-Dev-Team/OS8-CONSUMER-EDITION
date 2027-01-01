@@ -16,6 +16,10 @@ typedef struct _VDISP_CONTEXT
     volatile LONG Stop;
     BOOLEAN Running;
     ULONG Width, Height, Pitch;
+    NTSTATUS (*PresentPrimary)(PSOFTGPU_DEVICE Device, const VOID *Source,
+                              SIZE_T SourceSize, ULONG Pitch, ULONG Width, ULONG Height);
+    NTSTATUS (*UpdatePointer)(PSOFTGPU_DEVICE Device);
+    volatile LONG HardwareFrame;
 } VDISP_CONTEXT;
 
 NTSTATUS VdispOpen(PDXGK_INTERFACE Interface, PSOFTGPU_PLATFORM_CONFIG Config,

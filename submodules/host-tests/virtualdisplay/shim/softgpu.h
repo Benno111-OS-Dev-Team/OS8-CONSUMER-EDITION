@@ -17,11 +17,30 @@ typedef uint16_t USHORT, *PUSHORT;
 typedef uint32_t ULONG, *PULONG;
 typedef uint64_t ULONGLONG;
 typedef int32_t LONG, NTSTATUS;
-typedef int BOOLEAN, KEVENT, DXGK_INTERFACE, *PDXGK_INTERFACE;
+typedef int BOOLEAN, KEVENT, KMUTEX, DXGK_INTERFACE, *PDXGK_INTERFACE;
+typedef size_t SIZE_T;
 typedef void VOID, *PVOID;
 typedef uintptr_t ULONG_PTR;
 typedef struct { int64_t QuadPart; } PHYSICAL_ADDRESS;
 typedef struct { ULONG Width, Height, Format, ScanoutPitch; PHYSICAL_ADDRESS ScanoutPhysicalAddress; ULONGLONG ScanoutSize; PVOID ScanoutShadow; } SOFTGPU_PLATFORM_CONFIG, *PSOFTGPU_PLATFORM_CONFIG;
+#define SOFTGPU_POINTER_MAX_WIDTH 64
+#define SOFTGPU_POINTER_MAX_HEIGHT 64
+#define SOFTGPU_POINTER_PIXEL_COUNT (64*64)
+typedef struct _SOFTGPU_DEVICE {
+    PVOID PlatformContext;
+    ULONG PointerPixels[SOFTGPU_POINTER_PIXEL_COUNT];
+    ULONG PointerWidth, PointerHeight, PointerHotX, PointerHotY, PointerShapeGeneration;
+    LONG PointerX, PointerY;
+    BOOLEAN PointerShapeValid, PointerVisible;
+} SOFTGPU_DEVICE, *PSOFTGPU_DEVICE;
+#define MmCached 1
+#define Executive 0
+#define KernelMode 0
+#define KeInitializeMutex(m,l) ((void)(m),(void)(l))
+#define KeWaitForSingleObject(m,a,b,c,d) ((void)(m),(void)(a),(void)(b),(void)(c),(void)(d))
+#define KeReleaseMutex(m,w) ((void)(m),(void)(w))
+#define ReadNoFence(p) (*(p))
+#define InterlockedExchange(p,v) ((*(p))=(v))
 #define TRUE 1
 #define FALSE 0
 #define STATUS_SUCCESS 0
@@ -51,7 +70,9 @@ typedef struct { ULONG Width, Height, Format, ScanoutPitch; PHYSICAL_ADDRESS Sca
 #define ExAllocatePoolZero(pool,n,tag) calloc(1,n)
 #define ExFreePoolWithTag(p,tag) free(p)
 #define DPRINT1(...) fprintf(stderr,__VA_ARGS__)
+#ifndef MmGetPhysicalAddress
 #define MmGetPhysicalAddress(p) ((PHYSICAL_ADDRESS){(intptr_t)(p)})
+#endif
 #define MmAllocateContiguousMemorySpecifyCache(n,l,h,b,c) host_alloc(n,l,h,b,c)
 #define MmFreeContiguousMemorySpecifyCache(p,n,c) host_free(p,n,c)
 static inline PVOID host_alloc(ULONG n, PHYSICAL_ADDRESS l, PHYSICAL_ADDRESS h, PHYSICAL_ADDRESS b, int c)
