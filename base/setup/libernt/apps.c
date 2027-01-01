@@ -221,6 +221,7 @@ LoadOobeApps(
     WCHAR Type[16];
     WCHAR Space[16];
     WCHAR Unattended[8];
+    WCHAR PerUser[8];
     WCHAR SoftwareGraphics[8];
     WCHAR Language[8];
     INFCONTEXT Context, LangContext;
@@ -329,6 +330,8 @@ LoadOobeApps(
                 DPRINT1("Component %S has license terms but no package to read them from\n", AppSection);
                 continue;
             }
+            App->PerUser = GetInfString(hInf, AppSection, L"PerUser", PerUser, ARRAYSIZE(PerUser)) &&
+                           _wcsicmp(PerUser, L"yes") == 0;
             App->Selected = !App->Present && IsOobeAppPreselected(hInf, AppSection);
             App->Result = ERROR_SUCCESS;
             Count++;
@@ -589,7 +592,7 @@ AppsPageProc(
         }
 
         case SPN_QUERYSKIP:
-            SetWindowLongPtrW(hwndDlg, DWLP_MSGRESULT, OobeAppCount == 0);
+            SetWindowLongPtrW(hwndDlg, DWLP_MSGRESULT, OobeAppCount == 0 || SetupData.SkipOnlineApps);
             return TRUE;
 
         case WM_NOTIFY:
@@ -677,8 +680,8 @@ AppsPageProc(
     return FALSE;
 }
 
-static BOOL
-IsInternetConnected(VOID)
+OOBE_NETWORK_STATUS
+QueryOobeNetworkStatus(VOID)
 {
     INetworkListManager* Manager;
     NLM_CONNECTIVITY Connectivity;
@@ -689,15 +692,23 @@ IsInternetConnected(VOID)
     if (FAILED(hr))
     {
         DPRINT1("Network List Manager is not available, hr 0x%08lx\n", hr);
-        return TRUE;
+        return OobeNetworkUnknown;
     }
 
     hr = INetworkListManager_GetConnectivity(Manager, &Connectivity);
     INetworkListManager_Release(Manager);
     if (FAILED(hr))
-        return TRUE;
+        return OobeNetworkUnknown;
 
-    return (Connectivity & (NLM_CONNECTIVITY_IPV4_INTERNET | NLM_CONNECTIVITY_IPV6_INTERNET)) != 0;
+    return (Connectivity & (NLM_CONNECTIVITY_IPV4_INTERNET | NLM_CONNECTIVITY_IPV6_INTERNET)) ?
+           OobeNetworkOnline : OobeNetworkOffline;
+}
+
+static BOOL
+IsInternetConnected(VOID)
+{
+    /* If NLM is unavailable, still let the downloader attempt the connection. */
+    return QueryOobeNetworkStatus() != OobeNetworkOffline;
 }
 
 BOOL
@@ -1199,6 +1210,49 @@ DownloadOobeApp(
     return App->Result = ERROR_SUCCESS;
 }
 
+/* Per-user installers must run under the newly created user's profile, not SYSTEM.
+ * The sign-in command resolves the component from the installed catalog and checks its hash again. */
+static DWORD
+ScheduleUserOobeApp(
+    _Inout_ POOBE_APP App)
+{
+    WCHAR Path[MAX_PATH], Command[MAX_PATH + 96];
+    DWORD Length, Error;
+    HKEY Key;
+
+    App->Deferred = FALSE;
+    Length = GetModuleFileNameW(NULL, Path, ARRAYSIZE(Path));
+    if (!Length || Length >= ARRAYSIZE(Path) ||
+        FAILED(StringCchPrintfW(Command, ARRAYSIZE(Command), L"\"%s\" /user-component %s", Path, App->Section)))
+    {
+        return ERROR_BUFFER_OVERFLOW;
+    }
+    Error = RegCreateKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\RunOnce",
+                            0, NULL, 0, KEY_SET_VALUE, NULL, &Key, NULL);
+    if (Error != ERROR_SUCCESS)
+        return Error;
+    Error = RegSetValueExW(Key, App->Section, 0, REG_SZ, (const BYTE *)Command,
+                           (DWORD)((wcslen(Command) + 1) * sizeof(WCHAR)));
+    RegCloseKey(Key);
+    App->Deferred = Error == ERROR_SUCCESS;
+    return Error;
+}
+
+/* Only publish the first-sign-in work once account configuration has succeeded. */
+VOID
+ScheduleDeferredUserApps(
+    _Inout_updates_(Count) POOBE_APP Apps,
+    _In_ ULONG Count)
+{
+    ULONG Index;
+
+    for (Index = 0; Index < Count; Index++)
+    {
+        if (Apps[Index].Deferred)
+            Apps[Index].Result = ScheduleUserOobeApp(&Apps[Index]);
+    }
+}
+
 /* Install stage: runs the downloaded package; only an installed package leaves the download cache. */
 static DWORD
 InstallDownloadedOobeApp(
@@ -1211,6 +1265,12 @@ InstallDownloadedOobeApp(
     Error = PkgqCachePath(App->Url, App->File, Path, ARRAYSIZE(Path));
     if (Error)
         return App->Result = Error;
+
+    if (App->PerUser && SetupData.DeferUserApps)
+    {
+        App->Deferred = TRUE;
+        return App->Result = ERROR_SUCCESS;
+    }
 
     App->Result = OobeNormalizeInstallResult(App, RunPackage(App, Path, Notify));
 

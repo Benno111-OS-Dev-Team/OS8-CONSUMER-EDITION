@@ -50,6 +50,7 @@ SETUPDATA SetupData;
 static INT_PTR CALLBACK FinishPageProc(HWND, UINT, WPARAM, LPARAM);
 static INT_PTR CALLBACK StoragePageProc(HWND, UINT, WPARAM, LPARAM);
 static INT_PTR CALLBACK FirstBootServicesPageProc(HWND, UINT, WPARAM, LPARAM);
+static INT_PTR CALLBACK NetworkPageProc(HWND, UINT, WPARAM, LPARAM);
 DWORD WINAPI CompleteOsFirstBootConfiguration(VOID);
 DWORD WINAPI CompleteOsFirstBootConfigurationEx(HWND);
 
@@ -57,6 +58,7 @@ static const SETUP_PAGE_INFO FirstBootPages[] =
 {
     { IDD_LANGUAGEPAGE, LanguagePageProc, IDS_OOBE_REGIONTITLE, IDS_OOBE_REGIONSUBTITLE, SETUP_PAGE_CLOSE },
     { IDD_FIRSTBOOT_SERVICES, FirstBootServicesPageProc, IDS_FIRSTBOOT_SERVICES, IDS_FIRSTBOOT_SERVICESSUB, SETUP_PAGE_BACK | SETUP_PAGE_CLOSE },
+    { IDD_OOBE_NETWORK, NetworkPageProc, IDS_OOBE_NETWORK_TITLE, IDS_OOBE_NETWORK_SUBTITLE, SETUP_PAGE_BACK | SETUP_PAGE_CLOSE },
     { IDD_APPSPAGE, AppsPageProc, IDS_APPSTITLE, IDS_APPSSUBTITLE, SETUP_PAGE_BACK | SETUP_PAGE_CLOSE | SETUP_PAGE_OPTIONAL },
     { IDD_ACCOUNTPAGE, AccountPageProc, IDS_ACCOUNTTITLE, IDS_ACCOUNTZONESUBTITLE, SETUP_PAGE_BACK | SETUP_PAGE_CLOSE },
     { IDD_PROCESSPAGE, FinishPageProc, IDS_OOBE_FINISHTITLE, IDS_OOBE_FINISHSUBTITLE, SETUP_PAGE_NO_CANCEL },
@@ -283,9 +285,120 @@ FirstBootServicesPageProc(HWND Dialog, UINT Message, WPARAM wParam, LPARAM lPara
 }
 
 
+/* Start deferred networking services without blocking the graphical wizard. */
+static BOOL NetworkServicesStarted;
+
+static DWORD WINAPI
+StartNetworkServices(LPVOID Parameter)
+{
+    static const PCWSTR Services[] = {L"Dhcp", L"Dnscache", L"NlaSvc", L"netprofm", L"WlanSvc"};
+    SC_HANDLE Manager, Service;
+    ULONG Index;
+
+    UNREFERENCED_PARAMETER(Parameter);
+
+    Manager = OpenSCManagerW(NULL, NULL, SC_MANAGER_CONNECT);
+    if (!Manager)
+        return GetLastError();
+    for (Index = 0; Index < ARRAYSIZE(Services); Index++)
+    {
+        Service = OpenServiceW(Manager, Services[Index], SERVICE_START);
+        if (Service)
+        {
+            StartServiceW(Service, 0, NULL);
+            CloseServiceHandle(Service);
+        }
+    }
+    CloseServiceHandle(Manager);
+    return ERROR_SUCCESS;
+}
+
+static VOID
+RefreshNetworkStatus(HWND Dialog)
+{
+    OOBE_NETWORK_STATUS Status = QueryOobeNetworkStatus();
+    UINT Text = Status == OobeNetworkOnline ? IDS_OOBE_NETWORK_CONNECTED :
+                Status == OobeNetworkOffline ? IDS_OOBE_NETWORK_DISCONNECTED : IDS_OOBE_NETWORK_UNKNOWN;
+    SetResText(GetDlgItem(Dialog, IDC_OOBE_NETWORK_STATUS), Text);
+}
+
+static VOID
+OpenNetworkSettings(HWND Dialog)
+{
+    WCHAR Path[MAX_PATH], Command[MAX_PATH + 40];
+    STARTUPINFOW Startup = {sizeof(Startup)};
+    PROCESS_INFORMATION Process;
+    UINT Length;
+
+    /* Settings has its own Wi-Fi list, password prompt, and Ethernet controls.
+     * Launch it directly: the desktop shell is not running during first boot. */
+    Length = GetWindowsDirectoryW(Path, ARRAYSIZE(Path));
+    if (Length && Length < ARRAYSIZE(Path) &&
+        SUCCEEDED(StringCchCatW(Path, ARRAYSIZE(Path), L"\\ImmersiveControlPanel\\SystemSettings.exe")) &&
+        SUCCEEDED(StringCchPrintfW(Command, ARRAYSIZE(Command), L"\"%s\" ms-settings:network", Path)) &&
+        CreateProcessW(Path, Command, NULL, NULL, FALSE, 0, NULL, NULL, &Startup, &Process))
+    {
+        CloseHandle(Process.hThread);
+        CloseHandle(Process.hProcess);
+        return;
+    }
+    SetupMessage(GetParent(Dialog), TD_WARNING_ICON, TDCBF_OK_BUTTON, IDOK,
+                 MAKEINTRESOURCEW(IDS_OOBE_NETWORK_SETTINGS_FAIL), NULL);
+}
+
+static INT_PTR CALLBACK
+NetworkPageProc(HWND Dialog, UINT Message, WPARAM wParam, LPARAM lParam)
+{
+    switch (Message)
+    {
+        case SPN_SETACTIVE:
+            if (!NetworkServicesStarted)
+            {
+                HANDLE Thread = CreateThread(NULL, 0, StartNetworkServices, NULL, 0, NULL);
+                if (Thread)
+                {
+                    NetworkServicesStarted = TRUE;
+                    CloseHandle(Thread);
+                }
+            }
+            CheckDlgButton(Dialog, IDC_OOBE_NETWORK_OFFLINE,
+                           SetupData.SkipOnlineApps ? BST_CHECKED : BST_UNCHECKED);
+            RefreshNetworkStatus(Dialog);
+            SetTimer(Dialog, 1, 3000, NULL);
+            return TRUE;
+
+        case SPN_KILLACTIVE:
+        case WM_DESTROY:
+            KillTimer(Dialog, 1);
+            return TRUE;
+
+        case WM_TIMER:
+            if (wParam == 1)
+                RefreshNetworkStatus(Dialog);
+            return TRUE;
+
+        case WM_COMMAND:
+            if (HIWORD(wParam) == BN_CLICKED)
+            {
+                if (LOWORD(wParam) == IDC_OOBE_NETWORK_SETTINGS)
+                    OpenNetworkSettings(Dialog);
+                else if (LOWORD(wParam) == IDC_OOBE_NETWORK_REFRESH)
+                    RefreshNetworkStatus(Dialog);
+            }
+            return TRUE;
+
+        case SPN_WIZBACK:
+        case SPN_WIZNEXT:
+            SetupData.SkipOnlineApps = IsDlgButtonChecked(Dialog, IDC_OOBE_NETWORK_OFFLINE) == BST_CHECKED;
+            return TRUE;
+    }
+    return FALSE;
+}
+
 static const SETUP_PAGE_INFO ComponentPages[] =
 {
-    { IDD_APPSPAGE,     AppsPageProc,     IDS_APPSTITLE,        IDS_APPSSUBTITLE,        SETUP_PAGE_CLOSE },
+    { IDD_OOBE_NETWORK, NetworkPageProc, IDS_OOBE_NETWORK_TITLE, IDS_OOBE_NETWORK_SUBTITLE, SETUP_PAGE_CLOSE },
+    { IDD_APPSPAGE,     AppsPageProc,     IDS_APPSTITLE,        IDS_APPSSUBTITLE,        SETUP_PAGE_BACK | SETUP_PAGE_CLOSE | SETUP_PAGE_OPTIONAL },
     { IDD_PROCESSPAGE,  FinishPageProc,   IDS_OOBE_FINISHTITLE, IDS_OOBE_FINISHSUBTITLE, SETUP_PAGE_CLOSE },
 };
 
@@ -300,6 +413,7 @@ static const SETUP_PAGE_INFO OobePages[] =
     { IDD_STORAGEPAGE,  StoragePageProc,  IDS_OOBE_STORAGETITLE, IDS_OOBE_STORAGESUBTITLE, SETUP_PAGE_CLOSE },
     { IDD_LANGUAGEPAGE, LanguagePageProc, IDS_OOBE_REGIONTITLE, IDS_OOBE_REGIONSUBTITLE, SETUP_PAGE_CLOSE },
     { IDD_ACCOUNTPAGE,  AccountPageProc,  IDS_ACCOUNTTITLE,     IDS_ACCOUNTZONESUBTITLE, SETUP_PAGE_BACK | SETUP_PAGE_CLOSE },
+    { IDD_OOBE_NETWORK, NetworkPageProc, IDS_OOBE_NETWORK_TITLE, IDS_OOBE_NETWORK_SUBTITLE, SETUP_PAGE_BACK | SETUP_PAGE_CLOSE },
     { IDD_APPSPAGE,     AppsPageProc,     IDS_APPSTITLE,        IDS_APPSSUBTITLE,        SETUP_PAGE_BACK | SETUP_PAGE_CLOSE | SETUP_PAGE_OPTIONAL },
     { IDD_PROCESSPAGE,  FinishPageProc,   IDS_OOBE_FINISHTITLE, IDS_OOBE_FINISHSUBTITLE, SETUP_PAGE_CLOSE },
 };
@@ -1640,6 +1754,7 @@ CreateUser:
             NetUserDel(NULL, pSetupData->UserName);
             goto Failed;
         }
+        ScheduleDeferredUserApps(OobeApps, OobeAppCount);
         PostMessageW(Context->hwndDlg, PM_INSTALL_DONE, ERROR_SUCCESS, 0);
         return ERROR_SUCCESS;
     }
@@ -1658,7 +1773,8 @@ Components:
         EnumerateRegisteredKeyboardTips(&BeforeTips);
         PostMessageW(Context->hwndDlg, PM_APPLY_DONE, 0, 0);
         hrCom = CoInitializeEx(NULL, COINIT_MULTITHREADED);
-        Error = InstallOobeApps(OobeApps, OobeAppCount, FALSE, Context->hwndDlg);
+        Error = pSetupData->SkipOnlineApps ? ERROR_SUCCESS :
+                InstallOobeApps(OobeApps, OobeAppCount, FALSE, Context->hwndDlg);
         if (Error != ERROR_SUCCESS)
             DPRINT1("The components could not be queued, error %lu\n", Error);
         else
@@ -1672,6 +1788,7 @@ Components:
     if (pSetupData->FirstBootSetup)
         goto CreateUser;
 
+    ScheduleDeferredUserApps(OobeApps, OobeAppCount);
     PostMessageW(Context->hwndDlg, PM_INSTALL_DONE, ERROR_SUCCESS, 0);
     return ERROR_SUCCESS;
 
@@ -1699,6 +1816,9 @@ ReportFinish(
         return;
     }
 
+    if (SetupData.SkipOnlineApps)
+        return;
+
     Text[0] = UNICODE_NULL;
     for (Index = 0; Index < OobeAppCount; Index++)
     {
@@ -1709,6 +1829,11 @@ ReportFinish(
             continue;
         if (App->RestartRequired || (Substitute && Substitute->RestartRequired))
             RestartRequired = TRUE;
+        if (App->Deferred)
+        {
+            LoadPrintfW(Line, ARRAYSIZE(Line), IDS_OOBE_USER_APP_DEFERRED, App->Name);
+            SetupMessage(GetParent(hwndDlg), TD_INFORMATION_ICON, TDCBF_OK_BUTTON, IDOK, NULL, Line);
+        }
         if (App->Result == ERROR_SUCCESS)
             continue;
         if (Substitute && Substitute->Result == ERROR_SUCCESS)
@@ -1760,7 +1885,7 @@ ShowComponentTable(
     ULONG Index;
     int IconSize;
 
-    if (!hwndBar)
+    if (!hwndBar || SetupData.SkipOnlineApps)
         return NULL;
     for (Index = 0; Index < OobeAppCount && !OobeApps[Index].Selected; Index++)
         ;
@@ -2114,6 +2239,46 @@ InstallUnattendedComponents(VOID)
         HeapFree(ProcessHeap, 0, Apps);
 }
 
+/* A selected per-user package is installed during the new user's first sign-in.
+ * Only entries marked PerUser in the installed catalog are accepted. */
+static DWORD
+InstallUserComponent(PCWSTR Section)
+{
+    POOBE_APP Apps;
+    ULONG Count, Index;
+    DWORD Error = ERROR_NOT_FOUND;
+    HRESULT hrCom;
+
+    Count = LoadOobeApps(&Apps, TRUE);
+    hrCom = CoInitializeEx(NULL, COINIT_MULTITHREADED);
+    for (Index = 0; Index < Count; Index++)
+    {
+        if (!Apps[Index].PerUser || _wcsicmp(Apps[Index].Section, Section) != 0)
+            continue;
+        if (Apps[Index].Present)
+        {
+            Error = ERROR_SUCCESS;
+            break;
+        }
+        Apps[Index].Selected = TRUE;
+        Error = InstallOobeApps(&Apps[Index], 1, FALSE, NULL);
+        if (Error == ERROR_SUCCESS)
+            Error = Apps[Index].Result;
+        break;
+    }
+    if (SUCCEEDED(hrCom))
+        CoUninitialize();
+    if (Apps)
+        HeapFree(ProcessHeap, 0, Apps);
+    if (Error != ERROR_SUCCESS)
+    {
+        WCHAR Text[512] = L"";
+        LoadStringW(SetupData.hInstance, IDS_OOBE_USER_APP_FAILED, Text, ARRAYSIZE(Text));
+        MessageBoxW(NULL, Text, L"OS Setup", MB_OK | MB_ICONWARNING);
+    }
+    return Error;
+}
+
 int WINAPI
 wWinMain(
     HINSTANCE hInst,
@@ -2130,6 +2295,8 @@ wWinMain(
     UnattendedComponents = (wcsstr(lpszCmdLine, L"/unattended") != NULL);
     ProcessHeap = GetProcessHeap();
     SetupData.hInstance = hInst;
+    if (wcsncmp(lpszCmdLine, L"/user-component ", 16) == 0)
+        return InstallUserComponent(lpszCmdLine + 16);
     SetupData.FirstBootSetup = (wcsstr(lpszCmdLine, L"/firstboot") != NULL) && IsInteractiveFirstBoot();
     SetupData.AutoUpdates = TRUE;
     if (wcsstr(lpszCmdLine, L"/firstboot") && !SetupData.FirstBootSetup)
@@ -2182,6 +2349,7 @@ wWinMain(
     SetupData.DefaultKBLayout[0] = UNICODE_NULL;
     SetupData.SecondKBLayout[0] = UNICODE_NULL;
     OobeInProgress = IsOobeInProgress();
+    SetupData.DeferUserApps = !ComponentsOnly && (SetupData.FirstBootSetup || FirstBootRun || OobeInProgress);
     if ((!SetupData.FirstBootSetup && OobeInProgress) || !GetComputerNameExW(ComputerNamePhysicalNetBIOS, SetupData.ComputerName, &cchName))
         GenerateComputerName(SetupData.ComputerName);
     SetupData.TimeZoneIndex = (ULONG)-1;

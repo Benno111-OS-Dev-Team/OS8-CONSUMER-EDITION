@@ -113,6 +113,8 @@ typedef struct _SETUPDATA
     PPARTLIST PartitionList;
     BOOL bInstalled;
     BOOL FirstBootSetup;
+    BOOL SkipOnlineApps;
+    BOOL DeferUserApps;
     BOOL SingleUser;
     BOOL AutoUpdates;
     BOOL AutoPrinting;

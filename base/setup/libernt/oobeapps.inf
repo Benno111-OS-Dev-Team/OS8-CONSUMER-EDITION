@@ -14,6 +14,7 @@ Chrome.x64
 Firefox.x64
 Steam.x64
 Python.x64
+Dorfplatformer.x64
 
 [Apps.arm64]
 GJI.x64
@@ -39,6 +40,7 @@ WineMono.x86
 Chrome.x86
 Firefox.x86
 Python.x86
+Dorfplatformer.x86
 
 [VCRedist.x64]
 DetectVCRuntime = x64
@@ -292,4 +294,28 @@ Space = 200
 Arguments = "/quiet InstallAllUsers=1 PrependPath=1 Include_pip=1 Include_test=0 Include_launcher=0 TargetDir=""%16422%\Python314"""
 Sha256 = "b25337568e107d111c8129b66fb1fb2f264e45149dc4979da00c3212eb670577"
 Detect = "%16422%\Python314\python.exe", "%16422%\Python314\python314.dll"
+Preselected = no
+
+[Dorfplatformer.x64]
+Name = "Dorfplatformer Timetravel"
+Url = "https://github.com/benno11/Dorfplatformer-Timetravel/releases/download/draft-main-636/platformer-x64-windows-installer.exe"
+File = "platformer-x64-windows-installer.exe"
+Type = "exe"
+Space = 512
+Arguments = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /MERGETASKS=!startuptray,!desktopicon"
+Sha256 = "5975f82fbedd78a024ce897996f06ebf8ac2ab128ab0278feceb4f0719eac91a"
+Detect = "%16412%\Programs\Dorfplatformer Timetravel\df-launcher.exe"
+PerUser = yes
+Preselected = no
+
+[Dorfplatformer.x86]
+Name = "Dorfplatformer Timetravel"
+Url = "https://github.com/benno11/Dorfplatformer-Timetravel/releases/download/draft-main-636/platformer-x86-windows-installer.exe"
+File = "platformer-x86-windows-installer.exe"
+Type = "exe"
+Space = 512
+Arguments = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /MERGETASKS=!startuptray,!desktopicon"
+Sha256 = "5d0ad410318dd0cb5381778abe898c6cce8287ea9cf493fc4dc314cfc24ef0a8"
+Detect = "%16412%\Programs\Dorfplatformer Timetravel\df-launcher.exe"
+PerUser = yes
 Preselected = no

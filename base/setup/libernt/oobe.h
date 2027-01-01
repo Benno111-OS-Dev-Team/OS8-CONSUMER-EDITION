@@ -26,6 +26,8 @@ typedef struct _OOBE_APP
     BOOL Msi;
     BOOL Present;
     BOOL Unattended;
+    BOOL PerUser;
+    BOOL Deferred;
     BOOL Selected;
     BOOL SelectionChanged;
     BOOL TermsAccepted;
@@ -142,6 +144,16 @@ AppsPageProc(
     _In_ WPARAM wParam,
     _In_ LPARAM lParam);
 
+typedef enum _OOBE_NETWORK_STATUS
+{
+    OobeNetworkUnknown,
+    OobeNetworkOffline,
+    OobeNetworkOnline
+} OOBE_NETWORK_STATUS;
+
+OOBE_NETWORK_STATUS
+QueryOobeNetworkStatus(VOID);
+
 BOOL
 WaitForInternet(VOID);
 
@@ -186,6 +198,11 @@ InstallOobeApps(
     _In_ ULONG Count,
     _In_ BOOL UnattendedOnly,
     _In_opt_ HWND Notify);
+
+VOID
+ScheduleDeferredUserApps(
+    _Inout_updates_(Count) POOBE_APP Apps,
+    _In_ ULONG Count);
 
 DWORD
 OobeNormalizeInstallResult(

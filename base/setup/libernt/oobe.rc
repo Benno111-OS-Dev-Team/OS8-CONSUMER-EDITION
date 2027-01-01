@@ -53,3 +53,27 @@ BEGIN
     IDS_FIRSTBOOT_ACCOUNT_REQUIRED "Enter a name for your new account."
     IDS_FIRSTBOOT_PASSWORD_REQUIRED "Set a password for this shared computer."
 END
+
+IDD_OOBE_NETWORK DIALOGEX 0, 0, 290, 160
+STYLE DS_SHELLFONT | DS_CONTROL | WS_CHILD
+FONT 8, "MS Shell Dlg"
+BEGIN
+    LTEXT "Plug in an Ethernet cable or use Network settings to connect to Wi-Fi.", IDC_STATIC, 0, 4, 290, 26
+    LTEXT "", IDC_OOBE_NETWORK_STATUS, 0, 35, 290, 24
+    PUSHBUTTON "Network settings", IDC_OOBE_NETWORK_SETTINGS, 0, 64, 106, 18, WS_TABSTOP
+    PUSHBUTTON "Refresh status", IDC_OOBE_NETWORK_REFRESH, 116, 64, 92, 18, WS_TABSTOP
+    AUTOCHECKBOX "Continue without additional software downloads", IDC_OOBE_NETWORK_OFFLINE, 0, 103, 290, 14, WS_TABSTOP
+    LTEXT "You can install additional software later if you are offline.", IDC_STATIC, 0, 125, 290, 26
+END
+
+STRINGTABLE
+BEGIN
+    IDS_OOBE_NETWORK_TITLE "Connect to a network"
+    IDS_OOBE_NETWORK_SUBTITLE "Connect to the Internet before choosing additional software."
+    IDS_OOBE_NETWORK_UNKNOWN "Internet connection status is not available yet."
+    IDS_OOBE_NETWORK_DISCONNECTED "No Internet connection detected."
+    IDS_OOBE_NETWORK_CONNECTED "Connected to the Internet."
+    IDS_OOBE_NETWORK_SETTINGS_FAIL "Network settings could not be opened."
+    IDS_OOBE_USER_APP_DEFERRED "%s will finish installing at your first sign-in."
+    IDS_OOBE_USER_APP_FAILED "The selected program could not be installed. You can try again in the additional software installer."
+END
