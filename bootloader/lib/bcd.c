@@ -702,3 +702,277 @@ BcdGetStoreImage(
     *Size = HBLOCK_SIZE + BaseBlock->Length;
     return BaseBlock;
 }
+
+/*
+ * Windows consumes BootSequence and AdvancedOptionsOneTime itself. Use the
+ * mutable hive library on a private copy, never modify the live/native BCD.
+ */
+static
+HCELL_INDEX
+BcdCreateElementKey(
+    _In_ PHHIVE Hive,
+    _In_ HCELL_INDEX Parent,
+    _In_ PCWSTR Name)
+{
+    PCM_KEY_NODE Node, ParentNode;
+    PCM_KEY_SECURITY Security;
+    HCELL_INDEX Cell;
+    ULONG Length = (ULONG)wcslen(Name) * sizeof(WCHAR);
+
+    Cell = BlRegSubKey(Hive, Parent, Name);
+    if (Cell != HCELL_NIL)
+        return Cell;
+
+    ParentNode = HvGetCell(Hive, Parent);
+    if (!ParentNode || ParentNode->Security == HCELL_NIL ||
+        !HvMarkCellDirty(Hive, Parent, FALSE) ||
+        !HvMarkCellDirty(Hive, ParentNode->Security, FALSE))
+        return HCELL_NIL;
+
+    Security = HvGetCell(Hive, ParentNode->Security);
+    if (!Security || Security->Signature != CM_KEY_SECURITY_SIGNATURE ||
+        Security->ReferenceCount == MAXULONG)
+        return HCELL_NIL;
+
+    Cell = HvAllocateCell(Hive, FIELD_OFFSET(CM_KEY_NODE, Name) + Length, Stable, HCELL_NIL);
+    if (Cell == HCELL_NIL)
+        return HCELL_NIL;
+
+    Node = HvGetCell(Hive, Cell);
+    if (!Node)
+        return HCELL_NIL;
+    RtlZeroMemory(Node, FIELD_OFFSET(CM_KEY_NODE, Name) + Length);
+    Node->Signature = CM_KEY_NODE_SIGNATURE;
+    Node->Parent = Parent;
+    Node->LastWriteTime = ParentNode->LastWriteTime;
+    Node->SubKeyLists[Stable] = HCELL_NIL;
+    Node->SubKeyLists[Volatile] = HCELL_NIL;
+    Node->ValueList.List = HCELL_NIL;
+    Node->Class = HCELL_NIL;
+    Node->Security = ParentNode->Security;
+    Node->NameLength = (USHORT)Length;
+    RtlCopyMemory(Node->Name, Name, Length);
+    Security->ReferenceCount++;
+    if (!CmpAddSubKey(Hive, Parent, Cell))
+        return HCELL_NIL;
+
+    if (ParentNode->MaxNameLen < Length)
+        ParentNode->MaxNameLen = Length;
+    return Cell;
+}
+
+static
+BOOLEAN
+BcdSetWindowsElement(
+    _In_ PHHIVE Hive,
+    _In_ HCELL_INDEX Elements,
+    _In_ PCWSTR Name,
+    _In_ ULONG Type,
+    _In_reads_bytes_(Size) const VOID* Data,
+    _In_ ULONG Size)
+{
+    const WCHAR ValueName[] = L"Element";
+    const ULONG NameLength = sizeof(ValueName) - sizeof(WCHAR);
+    UNICODE_STRING String;
+    HCELL_INDEX Key, Cell, DataCell;
+    PCM_KEY_NODE Node;
+    PCM_KEY_VALUE Value;
+    PVOID Buffer;
+    ULONG OldLength;
+
+    Key = BcdCreateElementKey(Hive, Elements, Name);
+    if (Key == HCELL_NIL || !HvMarkCellDirty(Hive, Key, FALSE))
+        return FALSE;
+
+    Node = HvGetCell(Hive, Key);
+    if (!Node)
+        return FALSE;
+    RtlInitUnicodeString(&String, ValueName);
+    Cell = CmpFindValueByName(Hive, Node, &String);
+    if (Cell == HCELL_NIL)
+    {
+        if (Node->ValueList.Count != 0)
+            return FALSE;
+        Cell = HvAllocateCell(Hive, FIELD_OFFSET(CM_KEY_VALUE, Name) + NameLength,
+                              Stable, HCELL_NIL);
+        if (Cell == HCELL_NIL)
+            return FALSE;
+        Value = HvGetCell(Hive, Cell);
+        if (!Value)
+            return FALSE;
+        RtlZeroMemory(Value, FIELD_OFFSET(CM_KEY_VALUE, Name) + NameLength);
+        Value->Signature = CM_KEY_VALUE_SIGNATURE;
+        Value->NameLength = (USHORT)NameLength;
+        RtlCopyMemory(Value->Name, ValueName, NameLength);
+        if (!NT_SUCCESS(CmpAddValueToList(Hive, Cell, 0, Stable, &Node->ValueList)))
+            return FALSE;
+    }
+    else
+    {
+        Value = HvGetCell(Hive, Cell);
+        if (!Value || Value->Type != Type || !HvMarkCellDirty(Hive, Cell, FALSE))
+            return FALSE;
+
+        /* We only replace small BCD values. Refuse an unexpected layout. */
+        CmpIsKeyValueSmall(&OldLength, Value->DataLength);
+        if (OldLength > 4096 ||
+            !CmpFreeValueData(Hive, Value->Data, Value->DataLength))
+            return FALSE;
+    }
+
+    Value->Type = Type;
+    if (Size <= sizeof(Value->Data))
+    {
+        Value->DataLength = CM_KEY_VALUE_SPECIAL_SIZE | Size;
+        Value->Data = 0;
+        RtlCopyMemory(&Value->Data, Data, Size);
+    }
+    else
+    {
+        DataCell = HvAllocateCell(Hive, Size, Stable, HCELL_NIL);
+        if (DataCell == HCELL_NIL)
+            return FALSE;
+        Buffer = HvGetCell(Hive, DataCell);
+        if (!Buffer)
+            return FALSE;
+        RtlCopyMemory(Buffer, Data, Size);
+        Value->DataLength = Size;
+        Value->Data = DataCell;
+    }
+
+    Node->MaxValueNameLen = max(Node->MaxValueNameLen, NameLength);
+    Node->MaxValueDataLen = max(Node->MaxValueDataLen, Size);
+    return TRUE;
+}
+
+static
+HCELL_INDEX
+BcdWindowsElements(
+    _In_ PHHIVE Hive,
+    _In_ HCELL_INDEX Objects,
+    _In_ PCWSTR Id,
+    _In_ ULONG ObjectType)
+{
+    HCELL_INDEX Key, Description;
+    ULONG Type, Length;
+    PUCHAR Data;
+
+    Key = BlRegSubKey(Hive, Objects, Id);
+    Description = BlRegSubKey(Hive, Key, L"Description");
+    Data = BlRegValue(Hive, Description, L"Type", &Type, &Length);
+    if (!Data || Type != REG_DWORD || Length != sizeof(ULONG) || LeUlong(Data) != ObjectType)
+        return HCELL_NIL;
+    return BlRegSubKey(Hive, Key, L"Elements");
+}
+
+BOOLEAN
+BcdBuildWindowsRequest(
+    _In_reads_bytes_(Size) const VOID* Original,
+    _In_ ULONG Size,
+    _In_ PCWSTR Id,
+    _In_ BOOLEAN Advanced,
+    _Out_ PVOID* Image)
+{
+    const HBASE_BLOCK* Header = Original;
+    CMHIVE Store;
+    PHHIVE Hive = &Store.Hive;
+    PVOID Copy, Result = NULL, Block;
+    HCELL_INDEX Objects, Manager, Loader, BootSequence;
+    ULONG Type, Length, i;
+    PUCHAR Data;
+    WCHAR Sequence[BCD_ID_CHARS + 1] = {0};
+    UCHAR Enabled = 1;
+    BOOLEAN Success = FALSE;
+
+    *Image = NULL;
+    if (Size < HBLOCK_SIZE || Size > 8 * 1024 * 1024 ||
+        Header->Signature != HV_HBLOCK_SIGNATURE ||
+        Header->Length > Size - HBLOCK_SIZE ||
+        Header->Sequence1 != Header->Sequence2 ||
+        Header->Sequence1 == MAXULONG ||
+        wcslen(Id) != BCD_ID_CHARS - 1)
+        return FALSE;
+
+    if (Id[0] != L'{' || Id[37] != L'}')
+        return FALSE;
+    for (i = 1; i < 37; i++)
+    {
+        WCHAR Ch = Id[i];
+        if (i == 9 || i == 14 || i == 19 || i == 24)
+        {
+            if (Ch != L'-')
+                return FALSE;
+        }
+        else if (!((Ch >= L'0' && Ch <= L'9') ||
+                   (Ch >= L'a' && Ch <= L'f') || (Ch >= L'A' && Ch <= L'F')))
+            return FALSE;
+    }
+    RtlCopyMemory(Sequence, Id, (BCD_ID_CHARS - 1) * sizeof(WCHAR));
+
+    Copy = FwAllocatePages(Size);
+    if (!Copy)
+        return FALSE;
+    RtlCopyMemory(Copy, Original, Size);
+    RtlZeroMemory(&Store, sizeof(Store));
+    if (!NT_SUCCESS(HvInitialize(Hive, HINIT_MEMORY, 0, HFILE_TYPE_PRIMARY,
+                                 Copy, CmpAllocate, CmpFree, NULL, NULL, 1, NULL)))
+        goto FreeCopy;
+
+    if (!CM_CHECK_REGISTRY_SUCCESS(CmCheckRegistry(&Store,
+            CM_CHECK_REGISTRY_BOOTLOADER_PURGE_VOLATILES | CM_CHECK_REGISTRY_VALIDATE_HIVE)))
+        goto Done;
+
+    Objects = BlRegSubKey(Hive, Hive->BaseBlock->RootCell, L"Objects");
+    Manager = BcdWindowsElements(Hive, Objects, BCD_ID_BOOTMGR, BCD_OBJECT_BOOTMGR);
+    Loader = BcdWindowsElements(Hive, Objects, Id, BCD_OBJECT_OSLOADER);
+    if (Manager == HCELL_NIL || Loader == HCELL_NIL)
+        goto Done;
+
+    /* Do not discard an existing Windows Update/recovery one-time request. */
+    BootSequence = BlRegSubKey(Hive, Manager, L"24000002");
+    if (BootSequence != HCELL_NIL)
+    {
+        Data = BlRegValue(Hive, BootSequence, L"Element", &Type, &Length);
+        if (!Data || Type != REG_MULTI_SZ || Length < sizeof(WCHAR) ||
+            (Length % sizeof(WCHAR)) || Data[0] || Data[1])
+            goto Done;
+    }
+
+    if (!BcdSetWindowsElement(Hive, Manager, L"24000002", REG_MULTI_SZ, Sequence, sizeof(Sequence)) ||
+        (Advanced && !BcdSetWindowsElement(Hive, Loader, L"260000c3", REG_BINARY, &Enabled, sizeof(Enabled))))
+        goto Done;
+
+    /* Do not grow the file or attempt a partial hive write. */
+    Length = Hive->Storage[Stable].Length;
+    if (Length > Size - HBLOCK_SIZE ||
+        !CM_CHECK_REGISTRY_SUCCESS(CmCheckRegistry(&Store,
+            CM_CHECK_REGISTRY_BOOTLOADER_PURGE_VOLATILES | CM_CHECK_REGISTRY_VALIDATE_HIVE)))
+        goto Done;
+
+    Result = FwAllocatePages(Size);
+    if (!Result)
+        goto Done;
+
+    RtlCopyMemory(Result, Original, Size);
+    Hive->BaseBlock->Length = Length;
+    Hive->BaseBlock->Sequence1 = Hive->BaseBlock->Sequence2 = Header->Sequence1 + 1;
+    Hive->BaseBlock->CheckSum = HvpHiveHeaderChecksum(Hive->BaseBlock);
+    RtlCopyMemory(Result, Hive->BaseBlock, HBLOCK_SIZE);
+    for (i = 0; i < Length / HBLOCK_SIZE; i++)
+    {
+        Block = HvpLookupBlock(Hive, Stable, i);
+        if (!Block)
+            goto Done;
+        RtlCopyMemory((PUCHAR)Result + (i + 1) * HBLOCK_SIZE, Block, HBLOCK_SIZE);
+    }
+    *Image = Result;
+    Success = TRUE;
+
+Done:
+    if (!Success && Result)
+        FwFreePages(Result, Size);
+    HvFree(Hive);
+FreeCopy:
+    FwFreePages(Copy, Size);
+    return Success;
+}

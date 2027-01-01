@@ -262,6 +262,20 @@ int main(void)
     }
 
     TestCompatibleRead();
+    {
+        UCHAR Sector[TEST_SECTOR] = {0};
+        DK_DEVICE Volume = {0};
+        Volume.Memory = Sector;
+        Volume.Length = sizeof(Sector);
+        Volume.BlockSize = TEST_SECTOR;
+        memcpy(Sector + 3, "-FVE-FS-", 8);
+        CHECK(DkIsBitLockerVolume(&Volume), "BitLocker signature not recognized");
+        memcpy(Sector + 3, "NTFS    ", 8);
+        CHECK(!DkIsBitLockerVolume(&Volume), "ordinary NTFS identified as BitLocker");
+        memcpy(Sector + 3, "-FVE-FS-", 8);
+        Volume.Length = 10;
+        CHECK(!DkIsBitLockerVolume(&Volume), "truncated boot sector identified as BitLocker");
+    }
     free(DkCompatibilityBounce);
     free(DkCache);
     free(DkBounce);

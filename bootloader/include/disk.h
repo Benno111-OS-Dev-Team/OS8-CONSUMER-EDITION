@@ -25,6 +25,9 @@ DkRead(
     _In_ ULONG Length,
     _Out_writes_bytes_(Length) PVOID Buffer);
 
+BOOLEAN
+DkIsBitLockerVolume(_In_ PDK_DEVICE Device);
+
 /* Conservative read path for installation media: no cache or direct DMA
  * into caller buffers, at most 32 KiB per transfer (or one larger block). */
 BOOLEAN

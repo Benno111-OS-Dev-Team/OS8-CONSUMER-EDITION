@@ -163,6 +163,7 @@ typedef struct _BM_ENTRY
     PCWSTR FirmwarePath;
     PCWSTR FirmwareOptions;
     PCWSTR EditedOptions;
+    BOOLEAN WindowsLoader;
 } BM_ENTRY, *PBM_ENTRY;
 
 #define BM_FILE_NAME_CHARS 64
@@ -177,6 +178,7 @@ typedef struct _BM_STARTUP
     ULONG Profile;
     BOOLEAN UndoUpdate;
     BOOLEAN LastStartFailed;
+    BOOLEAN WindowsAdvanced;
 } BM_STARTUP, *PBM_STARTUP;
 
 #define BM_PROFILE_SAFE_MODE         4

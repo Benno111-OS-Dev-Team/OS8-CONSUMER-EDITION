@@ -460,3 +460,12 @@ DkLocateBootPartition(
 
     return FALSE;
 }
+
+/* The FVE boot-sector signature identifies an encrypted volume, not its keys. */
+BOOLEAN
+DkIsBitLockerVolume(_In_ PDK_DEVICE Device)
+{
+    UCHAR Sector[512];
+    return DkRead(Device, 0, sizeof(Sector), Sector) &&
+           RtlEqualMemory(Sector + 3, "-FVE-FS-", 8);
+}

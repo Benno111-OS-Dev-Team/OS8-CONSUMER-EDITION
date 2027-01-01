@@ -772,7 +772,7 @@ NwifiDispatchDeviceControl(
                 Status = STATUS_OBJECT_NAME_NOT_FOUND;
                 break;
             }
-            if (RtlCompareMemory(Adapter->MacAddress, Req->Interface.MacAddress.ucDot11MacAddress,
+            if (RtlCompareMemory(Adapter->MacAddress, Req->Interface.MacAddress,
                                  IEEE80211_ADDR_LEN) != IEEE80211_ADDR_LEN)
             {
                 NwifiDereferenceAdapter(Adapter);

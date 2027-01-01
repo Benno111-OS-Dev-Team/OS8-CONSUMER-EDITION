@@ -937,6 +937,133 @@ FwOpenVolumeRoot(
            !EFI_ERROR(FileSystem->OpenVolume(FileSystem, Root));
 }
 
+/* Only write an existing same-size BCD, with a verified original saved first.
+ * A pending backup is deliberately left behind if rollback cannot be verified. */
+static
+BOOLEAN
+FwFileMatches(
+    _In_ PVOID Device,
+    _In_ PCWSTR Path,
+    _In_reads_bytes_(Size) const VOID* Data,
+    _In_ ULONG Size)
+{
+    ULONG ReadSize;
+    PVOID Read = FwReadDeviceFile(Device, Path, &ReadSize);
+    BOOLEAN Match = Read && ReadSize == Size && RtlEqualMemory(Read, Data, Size);
+    if (Read)
+        FwFreePages(Read, ReadSize);
+    return Match;
+}
+
+static
+BOOLEAN
+FwWriteExistingFile(
+    _In_ EFI_FILE_PROTOCOL* Root,
+    _In_ PCWSTR Path,
+    _In_reads_bytes_(Size) const VOID* Data,
+    _In_ ULONG Size)
+{
+    EFI_FILE_PROTOCOL* File;
+    UINTN Length = Size;
+    BOOLEAN Written;
+
+    if (EFI_ERROR(Root->Open(Root, &File, (CHAR16*)Path,
+                            EFI_FILE_MODE_READ | EFI_FILE_MODE_WRITE, 0)))
+        return FALSE;
+    Written = !EFI_ERROR(File->SetPosition(File, 0)) &&
+              !EFI_ERROR(File->Write(File, &Length, (VOID*)Data)) &&
+              Length == Size && !EFI_ERROR(File->Flush(File));
+    File->Close(File);
+    return Written;
+}
+
+static
+BOOLEAN
+FwCreateBcdBackup(
+    _In_ PVOID Device,
+    _In_ EFI_FILE_PROTOCOL* Root,
+    _In_ PCWSTR Path,
+    _In_reads_bytes_(Size) const VOID* Data,
+    _In_ ULONG Size,
+    _In_ BOOLEAN KeepExisting)
+{
+    EFI_FILE_PROTOCOL* File;
+    EFI_STATUS Status;
+    UINTN Length = Size;
+    BOOLEAN Written;
+
+    Status = Root->Open(Root, &File, (CHAR16*)Path, EFI_FILE_MODE_READ, 0);
+    if (!EFI_ERROR(Status))
+    {
+        File->Close(File);
+        return KeepExisting;
+    }
+    if (Status != EFI_NOT_FOUND ||
+        EFI_ERROR(Root->Open(Root, &File, (CHAR16*)Path,
+                             EFI_FILE_MODE_READ | EFI_FILE_MODE_WRITE | EFI_FILE_MODE_CREATE, 0)))
+        return FALSE;
+
+    Written = !EFI_ERROR(File->Write(File, &Length, (VOID*)Data)) &&
+              Length == Size && !EFI_ERROR(File->Flush(File));
+    if (!Written)
+    {
+        File->Delete(File);
+        return FALSE;
+    }
+    File->Close(File);
+    return FwFileMatches(Device, Path, Data, Size);
+}
+
+BOOLEAN
+FwReplaceDeviceFile(
+    _In_ PVOID Device,
+    _In_ PCWSTR Path,
+    _In_reads_bytes_(Size) const VOID* Original,
+    _In_reads_bytes_(Size) const VOID* Replacement,
+    _In_ ULONG Size)
+{
+    EFI_FILE_PROTOCOL *Root, *File;
+    WCHAR Backup[260], Pending[260];
+    BOOLEAN Written = FALSE, Restored;
+
+    if (!Size || !FwBootVolumeIsWritable(Device) ||
+        !NT_SUCCESS(RtlStringCchPrintfW(Backup, RTL_NUMBER_OF(Backup), L"%s.OS8.bak", Path)) ||
+        !NT_SUCCESS(RtlStringCchPrintfW(Pending, RTL_NUMBER_OF(Pending), L"%s.OS8.pending", Path)) ||
+        !FwOpenVolumeRoot(Device, &Root))
+        return FALSE;
+
+    if (!FwFileMatches(Device, Path, Original, Size) ||
+        !FwCreateBcdBackup(Device, Root, Backup, Original, Size, TRUE) ||
+        !FwCreateBcdBackup(Device, Root, Pending, Original, Size, FALSE))
+    {
+        FwPrint(L"Cannot verify the Windows BCD backup or a previous request is pending.\r\n");
+        goto Done;
+    }
+
+    Written = FwWriteExistingFile(Root, Path, Replacement, Size) &&
+              FwFileMatches(Device, Path, Replacement, Size);
+    if (!Written)
+    {
+        Restored = FwWriteExistingFile(Root, Path, Original, Size) &&
+                   FwFileMatches(Device, Path, Original, Size);
+        if (!Restored)
+        {
+            FwPrint(L"Windows BCD rollback could not be verified. Recovery copy: %s\r\n", Pending);
+            goto Done;
+        }
+    }
+
+    if (EFI_ERROR(Root->Open(Root, &File, (CHAR16*)Pending,
+                             EFI_FILE_MODE_READ | EFI_FILE_MODE_WRITE, 0)))
+        FwPrint(L"Could not remove the Windows BCD recovery copy: %s\r\n", Pending);
+    else if (File->Delete(File) != EFI_SUCCESS)
+        FwPrint(L"Could not remove the Windows BCD recovery copy: %s\r\n", Pending);
+
+Done:
+    Root->Close(Root);
+    return Written;
+}
+
 BOOLEAN
 FwFileExists(
     _In_ PVOID Device,

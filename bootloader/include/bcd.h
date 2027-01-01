@@ -44,6 +44,7 @@ typedef enum _BCD_ELEMENT
     BcdOSLoaderBoolean_VerboseObjectLoadMode = 0x26000091,
     BcdOSLoaderBoolean_KernelDebuggerEnabled = 0x260000a0,
     BcdOSLoaderBoolean_EmsEnabled            = 0x260000b0,
+    BcdOSLoaderBoolean_AdvancedOptionsOneTime = 0x260000c3,
 
     BcdBootMgrObjectList_DisplayOrder        = 0x24000001,
     BcdBootMgrObjectList_BootSequence        = 0x24000002,
@@ -135,6 +136,15 @@ BcdDeleteElement(
 PVOID
 BcdGetStoreImage(
     _Out_ PULONG Size);
+
+/* Prepare a clean, same-size Windows BCD image for a one-time boot request. */
+BOOLEAN
+BcdBuildWindowsRequest(
+    _In_reads_bytes_(Size) const VOID* Original,
+    _In_ ULONG Size,
+    _In_ PCWSTR Id,
+    _In_ BOOLEAN Advanced,
+    _Out_ PVOID* Image);
 
 HCELL_INDEX
 BlRegSubKey(

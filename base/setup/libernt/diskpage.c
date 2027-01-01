@@ -546,6 +546,9 @@ GetInstallBlocker(
     if (!PartEntry)
         return IDS_DISK_SELECT;
 
+    if (PartEntry->Volume && _wcsicmp(PartEntry->Volume->Info.FileSystem, L"BitLocker") == 0)
+        return IDS_DISK_BITLOCKER_LOCKED;
+
     if (IsExt4FormatPlan(PartEntry->Volume))
         return IDS_DISK_EXT4_DATA_ONLY;
 
@@ -632,7 +635,7 @@ UpdateDiskButtons(
 
     EnableDlgItem(hwndDlg, IDC_DISKNEW, PartEntry && !Partitioned && !Blocker);
     EnableDlgItem(hwndDlg, IDC_DISKDELETE, Partitioned);
-    EnableDlgItem(hwndDlg, IDC_DISKFORMAT, Partitioned && PartEntry->Volume);
+    EnableDlgItem(hwndDlg, IDC_DISKFORMAT, Partitioned && PartEntry->Volume && Blocker != IDS_DISK_BITLOCKER_LOCKED);
     EnableDlgItem(hwndDlg, IDC_DISKEXTEND, Resizable && !Pending && GetFollowingFreeBytes(PartEntry) >= DISK_MEGABYTE);
     EnableDlgItem(hwndDlg, IDC_DISKSHRINK, Resizable && !Pending && !IsUnformatted(&PartEntry->Volume->Info));
     EnableDlgItem(hwndDlg, IDC_DISKERASE, PartEntry && DiskHasPartitions(PartEntry->DiskEntry));
@@ -941,6 +944,9 @@ DoFormatPartition(
     WCHAR Text[512];
 
     if (!PartEntry || !PartEntry->IsPartitioned || !PartEntry->Volume)
+        return;
+
+    if (GetInstallBlocker(PartEntry) == IDS_DISK_BITLOCKER_LOCKED)
         return;
 
     LoadStringW(pSetupData->hInstance, IDS_DISK_FORMAT_WARN, Text, ARRAYSIZE(Text));

@@ -468,8 +468,10 @@ BmUiChooseEntry(
     WCHAR Text[BMUI_TEXT_CHARS];
     BOOLEAN Extended;
     int Key;
+    ULONG First, i;
 
-    Count = min(Count, BMUI_MAX_ENTRIES);
+    if (!Count)
+        return BmUiActionExit;
     if (*Selected >= Count)
         *Selected = 0;
 
@@ -478,7 +480,10 @@ BmUiChooseEntry(
 
     for (;;)
     {
-        BmUiDrawEntries(Names, Count, *Selected);
+        First = (*Selected / BMUI_MAX_ENTRIES) * BMUI_MAX_ENTRIES;
+        for (i = 0; i < BMUI_MAX_ENTRIES; i++)
+            BmUiPutRow(BMUI_ROW_ENTRIES + i, NULL, BMUI_ATTR_NORMAL);
+        BmUiDrawEntries(Names + First, min(Count - First, BMUI_MAX_ENTRIES), *Selected - First);
 
         if (Timeout >= 0)
         {

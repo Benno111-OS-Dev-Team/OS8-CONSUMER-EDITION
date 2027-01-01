@@ -843,6 +843,22 @@ FwRewriteBootFile(
     return FALSE;
 }
 
+BOOLEAN
+FwReplaceDeviceFile(
+    _In_ PVOID Device,
+    _In_ PCWSTR Path,
+    _In_reads_bytes_(Size) const VOID* Original,
+    _In_reads_bytes_(Size) const VOID* Replacement,
+    _In_ ULONG Size)
+{
+    UNREFERENCED_PARAMETER(Device);
+    UNREFERENCED_PARAMETER(Path);
+    UNREFERENCED_PARAMETER(Original);
+    UNREFERENCED_PARAMETER(Replacement);
+    UNREFERENCED_PARAMETER(Size);
+    return FALSE;
+}
+
 VOID
 FwTestBootVolumeWrite(VOID)
 {

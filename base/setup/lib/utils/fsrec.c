@@ -154,6 +154,28 @@ InferFileSystemWorker(
     Status = GetFileSystemName_UStr(NULL, PartitionHandle,
                                     FileSystemName,
                                     FileSystemNameSize);
+    if (NT_SUCCESS(Status) && *FileSystemName && _wcsicmp(FileSystemName, L"RAW") != 0)
+        goto Quit;
+
+    /* Locked BitLocker volumes may present as RAW. Read only the boot-sector
+     * signature, before guessing NTFS from the partition type. */
+    {
+        DECLSPEC_ALIGN(4096) UCHAR Sector[4096];
+        LARGE_INTEGER Offset;
+        Offset.QuadPart = 0;
+        Status2 = NtReadFile(PartitionHandle, NULL, NULL, NULL, IoStatusBlock,
+                             Sector, sizeof(Sector), &Offset, NULL);
+        if (Status2 == STATUS_PENDING)
+        {
+            Status2 = NtWaitForSingleObject(PartitionHandle, FALSE, NULL);
+            if (NT_SUCCESS(Status2))
+                Status2 = IoStatusBlock->Status;
+        }
+        if (NT_SUCCESS(Status2) && IoStatusBlock->Information >= 11 &&
+            RtlEqualMemory(Sector + 3, "-FVE-FS-", 8))
+            return RtlStringCbCopyW(FileSystemName, FileSystemNameSize, L"BitLocker");
+    }
+
     if (NT_SUCCESS(Status) && *FileSystemName)
         goto Quit;
 

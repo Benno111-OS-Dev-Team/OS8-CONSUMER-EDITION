@@ -323,7 +323,7 @@ BmAddFoundEntry(
     }
     else if (System == BmFoundWindows)
     {
-        BmGetStoreDescription(Device, TRUE, Entry->Description, RTL_NUMBER_OF(Entry->Description));
+        RtlStringCchCopyW(Entry->Description, RTL_NUMBER_OF(Entry->Description), BM_WINDOWS_TITLE);
         if (!BmLoadWindowsLogo(Device, &BmLogos[Index]))
             RtlZeroMemory(&BmLogos[Index], sizeof(BmLogos[Index]));
     }
@@ -340,6 +340,97 @@ BmAddFoundEntry(
     if (FwDebugEnabled)
         DbgPrint("Boot manager: found %ls (%ls) as entry %lu\n", Entry->Description, Path, Index + 1);
     return TRUE;
+}
+
+/* Read the Windows menu rather than attempting to read or boot an encrypted OS volume. */
+static
+VOID
+BmAddWindowsEntries(
+    _In_ PVOID Device,
+    _In_ BOOLEAN Usb,
+    _In_ PCWSTR Path)
+{
+    PVOID Store;
+    ULONG Size, i, j, Index, Ordinal = 0;
+    BCD_OBJECT Manager, Loader;
+    BCD_DEVICE OsDevice;
+    DK_DEVICE Disk;
+    WCHAR Id[BCD_ID_CHARS], DefaultId[BCD_ID_CHARS] = {0};
+    WCHAR LoaderPath[BCD_PATH_CHARS], Root[BCD_PATH_CHARS];
+    WCHAR Description[BM_DESCRIPTION_CHARS];
+    BOOLEAN WinPe, Default = FALSE, Encrypted;
+    SIZE_T Length;
+    PBM_ENTRY Entry;
+
+    Store = BcdReadStoreFile(Device, FwGetSystemStorePath(TRUE), &Size);
+    if (!Store)
+        return;
+
+    if (!BcdOpenStore(Store, Size) ||
+        !BcdOpenObject(BCD_ID_BOOTMGR, &Manager) ||
+        Manager.Type != BCD_OBJECT_BOOTMGR)
+        goto Done;
+
+    BcdGetObjectId(&Manager, BcdBootMgrObject_DefaultObject, 0, DefaultId);
+    for (i = 0; i <= 256 && BmCount < RTL_NUMBER_OF(BmEntries); i++)
+    {
+        if (i == 256 || !BcdGetObjectId(&Manager, BcdBootMgrObjectList_DisplayOrder, i, Id))
+        {
+            if (Default || !DefaultId[0])
+                break;
+            Default = TRUE;
+            RtlCopyMemory(Id, DefaultId, sizeof(Id));
+        }
+
+        for (j = BmStoreCount; j < BmCount; j++)
+            if (BmEntries[j].WindowsLoader &&
+                FwIsSameVolume(Device, BmEntries[j].FirmwareDevice) &&
+                _wcsicmp(Id, BmEntries[j].Id) == 0)
+                break;
+        if (j < BmCount)
+            continue;
+
+        WinPe = FALSE;
+        if (!BcdOpenObject(Id, &Loader) || Loader.Type != BCD_OBJECT_OSLOADER ||
+            !BcdGetString(&Loader, BcdLibraryString_ApplicationPath, LoaderPath, RTL_NUMBER_OF(LoaderPath)) ||
+            !BcdGetString(&Loader, BcdOSLoaderString_SystemRoot, Root, RTL_NUMBER_OF(Root)) || !Root[0] ||
+            (BcdGetBoolean(&Loader, BcdOSLoaderBoolean_WinPEMode, &WinPe) && WinPe))
+            continue;
+
+        Length = wcslen(LoaderPath);
+        if (Length < 12 ||
+            (_wcsicmp(LoaderPath + Length - 12, L"\\winload.efi") != 0 &&
+             _wcsicmp(LoaderPath + Length - 12, L"\\winload.exe") != 0))
+            continue;
+
+        Encrypted = BcdGetDevice(&Loader, BcdOSLoaderDevice_OSDevice, &OsDevice) &&
+                    OsDevice.Type != BcdDeviceBoot && !OsDevice.Ramdisk &&
+                    DkOpenBcdDevice(&OsDevice, &Disk) && DkIsBitLockerVolume(&Disk);
+
+        if (!BcdGetString(&Loader, BcdLibraryString_Description, Description, RTL_NUMBER_OF(Description)) ||
+            !Description[0])
+            RtlStringCchCopyW(Description, RTL_NUMBER_OF(Description), L"Windows");
+
+        Index = BmInsertEntry(Usb);
+        if (Index == MAXULONG)
+            break;
+
+        Entry = &BmEntries[Index];
+        Entry->WindowsLoader = TRUE;
+        Entry->FirmwareDevice = Device;
+        Entry->FirmwarePath = Path;
+        RtlCopyMemory(Entry->Id, Id, sizeof(Id));
+        /* Keep sufficient room for a unique per-store ordinal and the disk suffix. */
+        Description[28] = UNICODE_NULL;
+        RtlStringCchPrintfW(Entry->Description, RTL_NUMBER_OF(Entry->Description),
+                            L"%s [%lu]%s", Description, ++Ordinal, Encrypted ? L" (BitLocker)" : L"");
+        BmAppendLocation(Device, Usb, Entry->Description, RTL_NUMBER_OF(Entry->Description));
+    }
+
+Done:
+    FwFreePages(Store, Size);
+    if (BmStore)
+        BcdOpenStore(BmStore, BmStoreSize);
 }
 
 static
@@ -369,6 +460,8 @@ BmExamineVolume(
         BmAddFoundEntry(Device, Usb, BmFoundWindows, WindowsManager))
     {
         Added = TRUE;
+        if (FwApplicationSubsystem == IMAGE_SUBSYSTEM_EFI_APPLICATION)
+            BmAddWindowsEntries(Device, Usb, WindowsManager);
     }
 
     if (!Added && Usb && !Boot)
@@ -792,6 +885,14 @@ BmChooseStartup(
 {
     ULONG Tool;
 
+    if (BmSelected < BmCount && BmEntries[BmSelected].WindowsLoader)
+    {
+        RtlZeroMemory(Startup, sizeof(*Startup));
+        Startup->WindowsAdvanced = TRUE;
+        *Entry = &BmEntries[BmSelected];
+        return TRUE;
+    }
+
     if (!BmChooseStartupSettings(Graphical, BmToolMenuNames, BmToolCount, Startup, &Tool))
         return FALSE;
 
@@ -1036,6 +1137,12 @@ BmMenuKeyFilter(
 
     switch (KeyPress)
     {
+        case KEY_F8:
+            if (SelectedMenuItem >= BmCount)
+                return FALSE;
+            BmStartupOptions();
+            return TRUE;
+
         case KEY_F10:
             if (SelectedMenuItem >= BmStoreCount)
                 return FALSE;
@@ -1065,7 +1172,7 @@ BmRunGuiMenu(
     for (;;)
     {
         if (!FbGuiVtbl.DisplayMenu("Choose boot option",
-                                   BmStoreCount ? "F10  Edit boot options for the selected OS" : NULL,
+                                   "F8  Advanced startup   F10  Edit OS boot options",
                                    BmMenuNames,
                                    BmCount + BM_EXTRA_ITEMS,
                                    Item,

@@ -21,3 +21,5 @@ The website publishes them in the [LiberNT wiki](https://libernt.com/wiki/).
 - Write only what the source, a specification or a test run shows. Mark a known gap as a gap.
 - When a change alters a rule described here, update the page in the same change.
 - Add the page to the list of its directory's `README.md`. The wiki takes the title, the summary and the order from there.
+
+- [Windows multiboot and BitLocker recognition](windows-multiboot.md)

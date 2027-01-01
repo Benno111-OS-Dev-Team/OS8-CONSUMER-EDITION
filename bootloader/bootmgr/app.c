@@ -73,7 +73,35 @@ BmStartApplication(
 
     if (Entry->FirmwareDevice)
     {
+        PVOID Original = NULL, Replacement = NULL;
+        PCWSTR WindowsStore = FwGetSystemStorePath(TRUE);
+
+        if (Entry->WindowsLoader)
+        {
+            Original = FwReadDeviceFile(Entry->FirmwareDevice, WindowsStore, &Size);
+            if (!Original ||
+                !BcdBuildWindowsRequest(Original, Size, Entry->Id, Startup->WindowsAdvanced, &Replacement) ||
+                !FwReplaceDeviceFile(Entry->FirmwareDevice, WindowsStore, Original, Replacement, Size))
+            {
+                if (Replacement)
+                    FwFreePages(Replacement, Size);
+                if (Original)
+                    FwFreePages(Original, Size);
+                FwPrint(L"Cannot select this Windows installation safely. Select Windows Boot Manager instead.\r\n");
+                return FALSE;
+            }
+        }
+
         Started = FwStartFirmwareApplication(Entry->FirmwareDevice, Entry->FirmwarePath, Entry->FirmwareOptions);
+        if (Original)
+        {
+            /* If firmware rejects the application, undo the request only if it is still ours. */
+            if (!Started && !FwReplaceDeviceFile(Entry->FirmwareDevice, WindowsStore,
+                                                  Replacement, Original, Size))
+                FwPrint(L"Windows BCD request may remain pending. Use Windows Boot Manager or its recovery tools.\r\n");
+            FwFreePages(Replacement, Size);
+            FwFreePages(Original, Size);
+        }
         if (!Started)
             FwPrint(L"%s could not be started.\r\n", Entry->FirmwarePath);
         return Started;
