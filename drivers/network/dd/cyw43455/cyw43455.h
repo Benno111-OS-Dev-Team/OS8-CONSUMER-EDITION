@@ -225,6 +225,11 @@ typedef struct _CYW_DLOAD_DATA
 #define BRCMF_C_SET_SSID                26
 #define BRCMF_C_GET_CHANNEL             29
 #define BRCMF_C_SET_CHANNEL             30
+#define BRCMF_C_GET_RADIO               37
+#define BRCMF_C_SET_RADIO               38
+#define CYW_RADIO_SW_DISABLE            0x0001
+#define CYW_RADIO_HW_DISABLE            0x0002
+#define CYW_RADIO_SET_MASK_SHIFT        16
 #define BRCMF_C_SET_PASSIVE_SCAN        49
 #define BRCMF_C_SCAN                    50
 #define BRCMF_C_DISASSOC                52

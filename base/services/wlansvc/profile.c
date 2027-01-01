@@ -700,7 +700,21 @@ WlanSvcLoadRadioState(PWLANSVC_INTERFACE Iface)
 
     if (WlanSvcRadioKey(Iface, Path, ARRAYSIZE(Path)) &&
         RegGetValueW(HKEY_LOCAL_MACHINE, Path, L"RadioOff", RRF_RT_REG_DWORD, NULL, &Off, &Size) == ERROR_SUCCESS)
-        Iface->RadioOn = (Off == 0);
+    {
+        DWORD Error = NwifiSetRadio(Iface, Off == 0);
+        if (Error == ERROR_SUCCESS)
+        {
+            Iface->RadioOn = Off == 0;
+            Iface->SoftwareRadioState = Off ? dot11_radio_state_off : dot11_radio_state_on;
+            NwifiQueryRadio(Iface, FALSE);
+        }
+        else
+        {
+            DPRINT1("wlansvc: cannot restore radio preference on adapter %lu (error %lu)\n", Iface->NwifiIndex, Error);
+            if (Off)
+                Iface->RadioOn = FALSE; /* At least prevent automatic connections. */
+        }
+    }
 }
 
 VOID

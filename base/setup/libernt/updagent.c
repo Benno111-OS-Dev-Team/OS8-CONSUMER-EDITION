@@ -59,6 +59,8 @@
 #define UPDATE_NOTES_MAX        (64 * 1024)
 #define UPDATE_RESPONSE_MAX     (256 * 1024)
 #define UPDATE_DESCRIPTION      L"OS Setup"
+#define OFFLINE_FOOTER_SIZE     88
+#define OFFLINE_COPY_CHUNK      (1024 * 1024)
 
 typedef enum _UPDATE_PAGE
 {
@@ -104,6 +106,8 @@ static UPDATE_INFO Update;
 static ULONG LocalBuild;
 static WCHAR StageDirectory[MAX_PATH];
 static STAGE_CONTEXT Stage;
+static HANDLE OfflineSource = INVALID_HANDLE_VALUE;
+static LARGE_INTEGER OfflineOffset;
 
 static INT_PTR CALLBACK CheckPageProc(HWND, UINT, WPARAM, LPARAM);
 static INT_PTR CALLBACK AvailablePageProc(HWND, UINT, WPARAM, LPARAM);
@@ -539,22 +543,33 @@ ReadStagedRequest(
     return *TagId != 0 && EntryId[0] != UNICODE_NULL;
 }
 
-static VOID
+static DWORD
 SetCompletionCommand(
     _In_ BOOL Enable)
 {
     WCHAR Command[MAX_PATH + 32];
     HKEY hKey;
+    DWORD Error;
 
-    if (RegCreateKeyExW(HKEY_LOCAL_MACHINE, RUN_KEY, 0, NULL, 0, KEY_SET_VALUE, NULL, &hKey, NULL) != ERROR_SUCCESS)
-        return;
+    Error = RegCreateKeyExW(HKEY_LOCAL_MACHINE, RUN_KEY, 0, NULL, 0, KEY_SET_VALUE | KEY_QUERY_VALUE, NULL, &hKey, NULL);
+    if (Error != ERROR_SUCCESS)
+        return Error;
 
     if (!Enable)
-        RegDeleteValueW(hKey, COMPLETE_VALUE);
+    {
+        Error = RegDeleteValueW(hKey, COMPLETE_VALUE);
+        if (Error == ERROR_FILE_NOT_FOUND)
+            Error = ERROR_SUCCESS;
+    }
     else if (GetSystemDirectoryW(Command, MAX_PATH) &&
              SUCCEEDED(StringCchCatW(Command, ARRAYSIZE(Command), L"\\" COMPLETE_COMMAND)))
-        RegSetValueExW(hKey, COMPLETE_VALUE, 0, REG_SZ, (const BYTE*)Command, (DWORD)((wcslen(Command) + 1) * sizeof(WCHAR)));
+        Error = RegSetValueExW(hKey, COMPLETE_VALUE, 0, REG_SZ, (const BYTE*)Command, (DWORD)((wcslen(Command) + 1) * sizeof(WCHAR)));
+    else
+        Error = ERROR_PATH_NOT_FOUND;
+    if (Error == ERROR_SUCCESS)
+        Error = RegFlushKey(hKey);
     RegCloseKey(hKey);
+    return Error;
 }
 
 static BOOL
@@ -910,6 +925,112 @@ StageProgress(
     return StageContext->Cancel == 0;
 }
 
+/* A release executable has an unchanged PE image, ZIP payload and fixed
+ * little-endian footer: magic[8], build[4], machine[4], size[8], hex SHA-256[64].
+ * The same package size and SHA-256 checks are used by online staging. */
+static DWORD
+OpenOfflinePackage(VOID)
+{
+    WCHAR Path[MAX_PATH];
+    BYTE Footer[OFFLINE_FOOTER_SIZE];
+    LARGE_INTEGER Size, End;
+    DWORD Read, Build, Machine, ExpectedMachine, Index, Error = ERROR_NOT_FOUND;
+    ULONGLONG PayloadSize;
+    SYSTEM_INFO Info;
+    HANDLE File;
+    DWORD Length = GetModuleFileNameW(NULL, Path, ARRAYSIZE(Path));
+    BOOL NamedPackage;
+
+    if (!Length || Length >= ARRAYSIZE(Path))
+        return ERROR_NOT_FOUND;
+    NamedPackage = Length >= 11 && _wcsicmp(Path + Length - 11, L"-update.exe") == 0;
+    if (NamedPackage)
+        Error = ERROR_INVALID_DATA;
+    File = CreateFileW(Path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, NULL);
+    if (File == INVALID_HANDLE_VALUE)
+        return NamedPackage ? GetLastError() : ERROR_NOT_FOUND;
+    End.QuadPart = -OFFLINE_FOOTER_SIZE;
+    if (!GetFileSizeEx(File, &Size) || Size.QuadPart <= OFFLINE_FOOTER_SIZE ||
+        !SetFilePointerEx(File, End, NULL, FILE_END) ||
+        !ReadFile(File, Footer, sizeof(Footer), &Read, NULL) || Read != sizeof(Footer) ||
+        memcmp(Footer, "OS8UPD01", 8) != 0)
+        goto Exit;
+
+    Error = ERROR_INVALID_DATA;
+    CopyMemory(&Build, Footer + 8, sizeof(Build));
+    CopyMemory(&Machine, Footer + 12, sizeof(Machine));
+    CopyMemory(&PayloadSize, Footer + 16, sizeof(PayloadSize));
+    if (!Build || !PayloadSize || PayloadSize >= (ULONGLONG)(Size.QuadPart - OFFLINE_FOOTER_SIZE))
+        goto Exit;
+    for (Index = 0; Index < 64; Index++)
+        Update.Sha256[Index] = (WCHAR)Footer[24 + Index];
+    Update.Sha256[64] = UNICODE_NULL;
+    if (!IsSha256(Update.Sha256))
+        goto Exit;
+    GetNativeSystemInfo(&Info);
+    ExpectedMachine = Info.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_AMD64 ? IMAGE_FILE_MACHINE_AMD64 :
+                      Info.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_INTEL ? IMAGE_FILE_MACHINE_I386 : 0;
+    if (!ExpectedMachine || Machine != ExpectedMachine)
+    {
+        Error = ERROR_BAD_EXE_FORMAT;
+        goto Exit;
+    }
+    OfflineOffset.QuadPart = Size.QuadPart - OFFLINE_FOOTER_SIZE - (LONGLONG)PayloadSize;
+    Update.Build = Update.TagId = Build;
+    Update.Size = PayloadSize;
+    Update.Available = Build > LocalBuild;
+    StringCchPrintfW(Update.TagName, ARRAYSIZE(Update.TagName), L"OS build %lu (offline)", Build);
+    OfflineSource = File;
+    return ERROR_SUCCESS;
+
+Exit:
+    CloseHandle(File);
+    return Error;
+}
+
+static DWORD
+CopyOfflinePayload(
+    _In_ PCWSTR Path,
+    _Inout_ PSTAGE_CONTEXT Context)
+{
+    HANDLE Target;
+    PBYTE Buffer;
+    ULONGLONG Done = 0;
+    DWORD Chunk, Read, Written, Error = ERROR_SUCCESS;
+
+    if (!SetFilePointerEx(OfflineSource, OfflineOffset, NULL, FILE_BEGIN))
+        return GetLastError();
+    Target = CreateFileW(Path, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (Target == INVALID_HANDLE_VALUE)
+        return GetLastError();
+    Buffer = HeapAlloc(ProcessHeap, 0, OFFLINE_COPY_CHUNK);
+    if (!Buffer)
+        Error = ERROR_NOT_ENOUGH_MEMORY;
+    while (Error == ERROR_SUCCESS && Done < Update.Size)
+    {
+        if (!StageProgress(Context, Done, Update.Size))
+        {
+            Error = ERROR_CANCELLED;
+            break;
+        }
+        Chunk = (DWORD)min(Update.Size - Done, OFFLINE_COPY_CHUNK);
+        if (!ReadFile(OfflineSource, Buffer, Chunk, &Read, NULL) || Read != Chunk)
+            Error = ERROR_READ_FAULT;
+        else if (!WriteFile(Target, Buffer, Read, &Written, NULL) || Written != Read)
+            Error = ERROR_WRITE_FAULT;
+        else
+            Done += Written;
+    }
+    if (Error == ERROR_SUCCESS && !FlushFileBuffers(Target))
+        Error = GetLastError();
+    if (Buffer)
+        HeapFree(ProcessHeap, 0, Buffer);
+    CloseHandle(Target);
+    if (Error == ERROR_SUCCESS)
+        StageProgress(Context, Done, Update.Size);
+    return Error;
+}
+
 static DWORD
 WriteStagedValue(
     _In_ PCWSTR Name,
@@ -960,7 +1081,6 @@ StageUpdate(
 
     if (!IsSha256(Update.Sha256) || Update.Size == 0)
         return ERROR_INVALID_DATA;
-
     StagePath(NULL, Path);
     Error = DiscardUntrustedStage(Path);
     if (Error == ERROR_SUCCESS)
@@ -971,7 +1091,8 @@ StageUpdate(
         return Error;
     SetFileAttributesW(Path, FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM);
     if (GetDiskFreeSpaceExW(Path, &FreeBytes, NULL, NULL) &&
-        FreeBytes.QuadPart < Update.Size + STAGE_SPACE_MARGIN)
+        (FreeBytes.QuadPart < STAGE_SPACE_MARGIN ||
+         FreeBytes.QuadPart - STAGE_SPACE_MARGIN < Update.Size))
     {
         return ERROR_DISK_FULL;
     }
@@ -981,9 +1102,18 @@ StageUpdate(
     StagePath(UPDATE_STAGE_LOADER, Loader);
 
     Context->Step = StageDownload;
-    hr = DownloadFile(Update.Url, Zip, StageProgress, Context);
-    if (FAILED(hr))
-        return HRESULT_CODE(hr) == ERROR_CANCELLED ? ERROR_CANCELLED : (DWORD)hr;
+    if (OfflineSource != INVALID_HANDLE_VALUE)
+    {
+        Error = CopyOfflinePayload(Zip, Context);
+        if (Error != ERROR_SUCCESS)
+            return Error;
+    }
+    else
+    {
+        hr = DownloadFile(Update.Url, Zip, StageProgress, Context);
+        if (FAILED(hr))
+            return HRESULT_CODE(hr) == ERROR_CANCELLED ? ERROR_CANCELLED : (DWORD)hr;
+    }
 
     Context->Step = StageVerify;
     StageProgress(Context, 0, 0);
@@ -1023,7 +1153,22 @@ StageUpdate(
     if (Error == ERROR_SUCCESS)
         Error = WriteStagedRequest(ImageHash, EntryId, PreviousDefault);
     if (Error == ERROR_SUCCESS)
-        SetCompletionCommand(TRUE);
+    {
+        StagePath(UPDATE_STAGE_REQUEST, Path);
+        HANDLE Request;
+        WritePrivateProfileStringW(NULL, NULL, NULL, Path);
+        Request = CreateFileW(Path, GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (Request == INVALID_HANDLE_VALUE)
+            Error = GetLastError();
+        else
+        {
+            if (!FlushFileBuffers(Request))
+                Error = GetLastError();
+            CloseHandle(Request);
+        }
+    }
+    if (Error == ERROR_SUCCESS)
+        Error = SetCompletionCommand(TRUE);
     return Error;
 }
 
@@ -1040,6 +1185,19 @@ IsMediaStage(VOID)
     return _wcsicmp(Source, L"Media") == 0;
 }
 
+static BOOL
+IsUpdateVolumeSupported(VOID)
+{
+    WCHAR Path[MAX_PATH], Root[MAX_PATH], FileSystem[32];
+
+    /* The current boot-time installer writes through NtfsBlMount. Refuse a
+     * known unsupported filesystem rather than rebooting to the old build. */
+    return !(GetWindowsDirectoryW(Path, ARRAYSIZE(Path)) &&
+             GetVolumePathNameW(Path, Root, ARRAYSIZE(Root)) &&
+             GetVolumeInformationW(Root, NULL, 0, NULL, NULL, NULL, FileSystem, ARRAYSIZE(FileSystem)) &&
+             _wcsicmp(FileSystem, L"NTFS") != 0);
+}
+
 static DWORD
 WINAPI
 StageThread(
@@ -1054,6 +1212,8 @@ StageThread(
     {
         if (IsMediaStage())
             Error = ERROR_BUSY;
+        else if (!IsUpdateVolumeSupported())
+            Error = ERROR_NOT_SUPPORTED;
         else
         {
             Error = StageUpdate(Context);
@@ -1085,11 +1245,32 @@ CheckThread(
     return Error;
 }
 
-static VOID
+static DWORD
 RestartToInstall(VOID)
 {
     USHORT Current;
     BOOLEAN Enabled;
+    HKEY Store;
+    WCHAR Entry[UPDATE_ID_CHARS], Previous[UPDATE_ID_CHARS], Path[MAX_PATH];
+    ULONG Tag;
+    DWORD Error;
+
+    /* Re-arm immediately before restarting, not just when downloading.
+     * An intervening boot-tool operation may have changed the default. */
+    StagePath(UPDATE_STAGE_REQUEST, Path);
+    if (GetFileAttributesW(Path) != INVALID_FILE_ATTRIBUTES &&
+        !GetPrivateProfileIntW(UPDATE_STAGE_SECTION, L"Completed", 0, Path))
+    {
+        if (!ReadStagedRequest(&Tag, Entry, Previous) || !IsStageIntact())
+            return ERROR_INVALID_DATA;
+        Error = OpenBcdStore(&Store);
+        if (Error != ERROR_SUCCESS)
+            return Error;
+        Error = ArmBcdUpgradeEntry(Store, Entry, STAGE_LOADER_PATH, Previous);
+        RegCloseKey(Store);
+        if (Error != ERROR_SUCCESS)
+            return Error;
+    }
 
     RtlAdjustPrivilege(SE_SYSTEM_ENVIRONMENT_PRIVILEGE, TRUE, FALSE, &Enabled);
     if (GetFirmwareEnvironmentVariableExW(L"BootCurrent", EFI_GLOBAL_VARIABLE_GUID, &Current, sizeof(Current),
@@ -1104,8 +1285,11 @@ RestartToInstall(VOID)
     if (!ExitWindowsEx(EWX_REBOOT, SHTDN_REASON_MAJOR_OPERATINGSYSTEM | SHTDN_REASON_MINOR_UPGRADE |
                                    SHTDN_REASON_FLAG_PLANNED))
     {
-        DPRINT1("Restart failed, error %lu\n", GetLastError());
+        Error = GetLastError();
+        DPRINT1("Restart failed, error %lu\n", Error);
+        return Error;
     }
+    return ERROR_SUCCESS;
 }
 
 static VOID
@@ -1134,7 +1318,7 @@ CheckPageProc(
     switch (uMsg)
     {
         case SPN_QUERYSKIP:
-            SetWindowLongPtrW(hwndDlg, DWLP_MSGRESULT, Update.Available);
+            SetWindowLongPtrW(hwndDlg, DWLP_MSGRESULT, Update.Available && !Update.Staged);
             return TRUE;
 
         case SPN_SETACTIVE:
@@ -1142,6 +1326,11 @@ CheckPageProc(
             SetResText(GetDlgItem(hwndDlg, IDC_UPDATE_CHECKTEXT), IDS_UPDATE_CHECKING);
             ShowWindow(hProgress, SW_SHOW);
             SendMessageW(hProgress, PBM_SETMARQUEE, TRUE, 0);
+            if (OfflineSource != INVALID_HANDLE_VALUE)
+            {
+                PostMessageW(hwndDlg, PM_CHECK_DONE, ERROR_SUCCESS, 0);
+                return TRUE;
+            }
             hThread = CreateThread(NULL, 0, CheckThread, hwndDlg, 0, NULL);
             if (hThread)
                 CloseHandle(hThread);
@@ -1201,6 +1390,11 @@ AvailablePageProc(
             LoadPrintfW(Text, ARRAYSIZE(Text), IDS_UPDATE_SIZE, Size);
             SetDlgItemTextW(hwndDlg, IDC_UPDATE_SIZE, Text);
             SetupFrameSetButtonText(hwndDlg, IDC_FRAME_NEXT, IDS_UPDATE_DOWNLOADBTN);
+            if (OfflineSource != INVALID_HANDLE_VALUE)
+            {
+                SetDlgItemTextW(hwndDlg, IDC_UPDATE_NOTES, L"This package contains all update files. No internet connection is required.");
+                SetWindowTextW(GetDlgItem(GetParent(hwndDlg), IDC_FRAME_NEXT), L"Install update");
+            }
             SetFocus(GetDlgItem(GetParent(hwndDlg), IDC_FRAME_NEXT));
             return TRUE;
 
@@ -1234,7 +1428,10 @@ ShowStageProgress(
     ULONG Percent = (ULONG)Value >> 24;
     ULONGLONG Megabytes = (ULONG)Value & 0xFFFFFF;
 
-    LoadPrintfW(Text, ARRAYSIZE(Text), Activities[Step], Update.TagName);
+    if (Step == StageDownload && OfflineSource != INVALID_HANDLE_VALUE)
+        StringCchCopyW(Text, ARRAYSIZE(Text), L"Copying offline update files");
+    else
+        LoadPrintfW(Text, ARRAYSIZE(Text), Activities[Step], Update.TagName);
     SetDlgItemTextW(hwndDlg, IDC_ACTIVITY, Text);
     if (Step == StageDownload)
     {
@@ -1287,7 +1484,10 @@ DownloadPageProc(
             }
             else
             {
-                if (wParam != ERROR_CANCELLED)
+                if (wParam == ERROR_NOT_SUPPORTED)
+                    SetupMessage(GetParent(hwndDlg), TD_ERROR_ICON, TDCBF_CLOSE_BUTTON, IDCLOSE, NULL,
+                                 L"This update cannot be staged on the current system (the boot-time updater requires NTFS).");
+                else if (wParam != ERROR_CANCELLED)
                     ShowError(hwndDlg, IDS_UPDATE_STAGEFAILED, (DWORD)wParam);
                 EndDialog(GetParent(hwndDlg), IDCANCEL);
             }
@@ -1329,10 +1529,18 @@ ReadyPageProc(
             return TRUE;
 
         case SPN_WIZNEXT:
-            RestartToInstall();
-            EndDialog(GetParent(hwndDlg), IDOK);
+        {
+            DWORD Error = RestartToInstall();
+            if (Error == ERROR_SUCCESS)
+                EndDialog(GetParent(hwndDlg), IDOK);
+            else
+            {
+                StringCchPrintfW(Text, ARRAYSIZE(Text), L"Could not schedule the update restart (error 0x%08lX). The update remains staged.", Error);
+                SetupMessage(GetParent(hwndDlg), TD_ERROR_ICON, TDCBF_CLOSE_BUTTON, IDCLOSE, NULL, Text);
+            }
             SetWindowLongPtrW(hwndDlg, DWLP_MSGRESULT, -1);
             return TRUE;
+        }
     }
 
     return FALSE;
@@ -2069,6 +2277,14 @@ RunComplete(VOID)
         }
         else
         {
+            if (MessageBoxW(NULL, L"The staged update did not start on the last restart. Try restarting into OS Setup again?",
+                            L"OS Update", MB_YESNO | MB_ICONWARNING) == IDYES)
+            {
+                DWORD Error = RestartToInstall();
+                if (Error != ERROR_SUCCESS)
+                    MessageBoxW(NULL, L"The update boot entry could not be scheduled. Open OS Update to try again.",
+                                L"OS Update", MB_OK | MB_ICONERROR);
+            }
             return ERROR_RETRY;
         }
     }
@@ -2093,9 +2309,7 @@ RunComplete(VOID)
     }
 
     Result = RunSetupFrame(&SetupData, CompletePages, ARRAYSIZE(CompletePages));
-    if (Result == IDOK)
-        RestartToInstall();
-    return Result == IDOK ? ERROR_SUCCESS : ERROR_RETRY;
+    return Result == IDOK ? RestartToInstall() : ERROR_RETRY;
 }
 
 static VOID
@@ -2243,7 +2457,7 @@ RunInstall(VOID)
     Stage.Cancel = 0;
     Error = StageThread(&Stage);
     if (Error == ERROR_SUCCESS)
-        RestartToInstall();
+        Error = RestartToInstall();
     return Error;
 }
 
@@ -2258,6 +2472,7 @@ wWinMain(
     WCHAR Path[MAX_PATH], Drive[MAX_PATH];
     HRESULT hrCom;
     INT Result = 0;
+    DWORD OfflineError;
 
     ProcessHeap = GetProcessHeap();
     SetupData.hInstance = hInst;
@@ -2276,7 +2491,38 @@ wWinMain(
     InitCommonControlsEx(&iccx);
     hrCom = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
 
-    if (wcsstr(lpszCmdLine, L"/agent"))
+    OfflineError = OpenOfflinePackage();
+    if (OfflineError == ERROR_SUCCESS)
+    {
+        if (!LocalBuild || IsLiveSystem())
+        {
+            MessageBoxW(NULL, L"Run this offline update on an installed copy of OS, not on Windows or installation media.",
+                        L"OS Update", MB_OK | MB_ICONERROR);
+            Result = ERROR_NOT_SUPPORTED;
+        }
+        else if (!IsAdministrator())
+        {
+            MessageBoxW(NULL, L"Run this offline update as an administrator.", L"OS Update", MB_OK | MB_ICONERROR);
+            Result = ERROR_ACCESS_DENIED;
+        }
+        else if (!Update.Available)
+        {
+            MessageBoxW(NULL, L"This package is not newer than the installed OS build.", L"OS Update", MB_OK | MB_ICONINFORMATION);
+            Result = ERROR_SUCCESS;
+        }
+        else
+        {
+            RunUpdateWindow();
+        }
+        CloseHandle(OfflineSource);
+    }
+    else if (OfflineError != ERROR_NOT_FOUND)
+    {
+        MessageBoxW(NULL, L"The offline update package is invalid, unreadable or for a different processor architecture.",
+                    L"OS Update", MB_OK | MB_ICONERROR);
+        Result = OfflineError;
+    }
+    else if (wcsstr(lpszCmdLine, L"/agent"))
         Result = RunAgent();
     else if (wcsstr(lpszCmdLine, L"/install"))
         Result = RunInstall();

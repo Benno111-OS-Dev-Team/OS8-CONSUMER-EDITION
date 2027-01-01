@@ -38,6 +38,13 @@ AddBcdUpgradeEntry(
     _Out_writes_(UPDATE_ID_CHARS) PWSTR PreviousDefault);
 
 DWORD
+ArmBcdUpgradeEntry(
+    _In_ HKEY Store,
+    _In_ PCWSTR EntryId,
+    _In_ PCWSTR LoaderPath,
+    _In_ PCWSTR PreviousDefault);
+
+DWORD
 RemoveBcdUpgradeEntries(
     _In_ HKEY Store,
     _In_ PCWSTR LoaderPath,

@@ -1291,7 +1291,7 @@ BlMain(VOID)
     BCD_OBJECT BootMgr;
     BOOLEAN Debug;
     PVOID Store;
-    ULONG Size, Default = 0, DefaultTool = MAXULONG, Sequence, i;
+    ULONG Size, Default = 0, DefaultTool = MAXULONG, Sequence = 0, i;
     LONG Timeout;
 
     FwDebugAnnounce("OS Boot Manager", TRUE);
@@ -1359,7 +1359,14 @@ BlMain(VOID)
     BmSelected = Default;
     Timeout = BmGetTimeout();
     BmDebugEntries(Default, DefaultTool, Timeout);
-    if (DefaultTool < BmToolCount)
+    if (Sequence != 0 && BmIsUpdateEntry(&BmEntries[0]))
+    {
+        FwPrint(L"\r\nStarting the staged OS update.\r\n");
+        RtlZeroMemory(&Startup, sizeof(Startup));
+        BmStartSelectedApplication(&BmEntries[0], &Startup);
+        Timeout = -1;
+    }
+    else if (DefaultTool < BmToolCount)
     {
         RtlZeroMemory(&Startup, sizeof(Startup));
         BmStartSelectedApplication(&BmTools[DefaultTool], &Startup);

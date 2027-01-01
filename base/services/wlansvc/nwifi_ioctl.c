@@ -383,6 +383,59 @@ NwifiQueryState(ULONG InterfaceIndex, ULONG64 UpperLuid,
                       pState, sizeof(*pState), &ret);
 }
 
+static VOID
+NwifiRadioRequest(PWLANSVC_INTERFACE Iface, PNWIFI_RADIO_REQUEST Req)
+{
+    ZeroMemory(Req, sizeof(*Req));
+    Req->Interface.Size = sizeof(Req->Interface);
+    Req->Interface.InterfaceIndex = Iface->NwifiIndex;
+    Req->Interface.UpperLuid = Iface->UpperLuid;
+    Req->Interface.MacAddress = Iface->MacAddress;
+}
+
+DWORD
+NwifiSetRadio(PWLANSVC_INTERFACE Iface, BOOL On)
+{
+    NWIFI_RADIO_REQUEST Req;
+    HANDLE hDev = NwifiGetControlHandle();
+
+    if (hDev == INVALID_HANDLE_VALUE)
+        return ERROR_NOT_READY;
+    NwifiRadioRequest(Iface, &Req);
+    Req.SoftwareState = On ? NWIFI_RADIO_ON : NWIFI_RADIO_OFF;
+    return NwifiIoctl(hDev, IOCTL_NWIFI_SET_RADIO, &Req, sizeof(Req), NULL, 0, NULL);
+}
+
+DWORD
+NwifiQueryRadio(PWLANSVC_INTERFACE Iface, BOOL QueryAntennas)
+{
+    NWIFI_RADIO_REQUEST Req;
+    NWIFI_RADIO_STATE State;
+    HANDLE hDev = NwifiGetControlHandle();
+    DWORD Returned = 0, Error;
+
+    if (hDev == INVALID_HANDLE_VALUE)
+        return ERROR_NOT_READY;
+    NwifiRadioRequest(Iface, &Req);
+    Req.QueryAntennas = QueryAntennas ? 1 : 0;
+    Error = NwifiIoctl(hDev, IOCTL_NWIFI_QUERY_RADIO, &Req, sizeof(Req),
+                       &State, sizeof(State), &Returned);
+    if (Error != ERROR_SUCCESS)
+        return Error;
+    if (Returned != sizeof(State) || State.Size != sizeof(State) ||
+        State.SoftwareState > NWIFI_RADIO_OFF || State.HardwareState > NWIFI_RADIO_OFF)
+        return ERROR_INVALID_DATA;
+
+    Iface->SoftwareRadioState = (DOT11_RADIO_STATE)State.SoftwareState;
+    Iface->HardwareRadioState = (DOT11_RADIO_STATE)State.HardwareState;
+    if (State.SoftwareState != NWIFI_RADIO_UNKNOWN)
+        Iface->RadioOn = State.SoftwareState == NWIFI_RADIO_ON;
+    if (QueryAntennas)
+        DPRINT1("wlansvc: adapter %lu TX/RX antenna counts %lu/%lu (4294967295 = unknown)\n",
+                Iface->NwifiIndex, State.TxAntennaCount, State.RxAntennaCount);
+    return ERROR_SUCCESS;
+}
+
 DWORD
 NwifiQueryCapability(ULONG InterfaceIndex, ULONG64 UpperLuid,
                      const DOT11_MAC_ADDRESS *pMac,

@@ -9,6 +9,7 @@ The website publishes them in the [LiberNT wiki](https://libernt.com/wiki/).
 - [Applications](applications/README.md)
 - [Kernel](kernel/README.md)
 - [Intel Mac boot media](intel-mac-boot.md)
+- [Offline OS updates](offline-updates.md)
 - [Service start order](services/README.md)
 - [OS performance optimization pass](performance.md)
 

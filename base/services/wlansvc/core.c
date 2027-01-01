@@ -136,6 +136,7 @@ WlanSvcPopulateInterfacesLocked(VOID)
         iface->RadioOn = TRUE;
 
         WlanSvcSeedLinkState(iface);
+        NwifiQueryRadio(iface, TRUE);
         WlanSvcLoadRadioState(iface);
         WlanSvcLoadProfiles(iface);
 

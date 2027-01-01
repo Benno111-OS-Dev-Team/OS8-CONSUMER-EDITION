@@ -365,13 +365,13 @@ WlanSvcQueryInterface(PWLANSVC_INTERFACE Iface,
         case wlan_intf_opcode_radio_state:
         {
             WLAN_RADIO_STATE rs;
+            NwifiQueryRadio(Iface, FALSE);
             ZeroMemory(&rs, sizeof(rs));
             rs.dwNumberOfPhys = 1;
             rs.PhyRadioState[0].dwPhyIndex = 0;
             rs.PhyRadioState[0].dot11SoftwareRadioState =
-                Iface->RadioOn ? dot11_radio_state_on : dot11_radio_state_off;
-            rs.PhyRadioState[0].dot11HardwareRadioState =
-                Iface->RadioOn ? dot11_radio_state_on : dot11_radio_state_off;
+                Iface->SoftwareRadioState;
+            rs.PhyRadioState[0].dot11HardwareRadioState = Iface->HardwareRadioState;
             return WlanSvcReturnBlob(&rs, sizeof(rs), ppData, pdwDataSize);
         }
 

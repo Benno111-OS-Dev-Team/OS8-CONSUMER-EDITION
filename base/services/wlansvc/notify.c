@@ -94,8 +94,8 @@ WlanSvcIndicateRadioState(PWLANSVC_INTERFACE Iface)
 
     ZeroMemory(&rs, sizeof(rs));
     rs.dwPhyIndex = 0;
-    rs.dot11SoftwareRadioState = Iface->RadioOn ? dot11_radio_state_on : dot11_radio_state_off;
-    rs.dot11HardwareRadioState = dot11_radio_state_on;
+    rs.dot11SoftwareRadioState = Iface->SoftwareRadioState;
+    rs.dot11HardwareRadioState = Iface->HardwareRadioState;
     WlanSvcBroadcast(WLAN_NOTIFICATION_SOURCE_MSM,
                      WLANSVC_NOTIFICATION_MSM_RADIO_STATE_CHANGE,
                      &Iface->InterfaceGuid,

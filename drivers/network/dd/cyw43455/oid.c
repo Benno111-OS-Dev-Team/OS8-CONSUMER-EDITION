@@ -956,6 +956,8 @@ CywQueueConnectWork(
     }
 }
 
+static NDIS_STATUS CywNtStatusToNdisStatus(_In_ NTSTATUS Status);
+
 static
 NDIS_STATUS
 CywOidQuery(
@@ -1119,8 +1121,18 @@ CywOidQuery(
             return CywOidQueryUlong(Request, Adapter->Dot11PacketFilter);
         case OID_DOT11_NIC_POWER_STATE:
         case OID_DOT11_HARDWARE_PHY_STATE:
-            return CywOidQueryBuffer(Request, &Adapter->RadioOn,
-                                     sizeof(Adapter->RadioOn));
+        {
+            ULONG Disabled = 0;
+            BOOLEAN On;
+            NTSTATUS Status = CywFilCmdGet(Adapter, BRCMF_C_GET_RADIO, &Disabled, sizeof(Disabled));
+            if (!NT_SUCCESS(Status))
+                return CywNtStatusToNdisStatus(Status);
+            On = (Disabled & (Oid == OID_DOT11_NIC_POWER_STATE ?
+                              CYW_RADIO_SW_DISABLE : CYW_RADIO_HW_DISABLE)) == 0;
+            if (Oid == OID_DOT11_NIC_POWER_STATE)
+                Adapter->RadioOn = On;
+            return CywOidQueryBuffer(Request, &On, sizeof(On));
+        }
         case OID_DOT11_AUTO_CONFIG_ENABLED:
             return CywOidQueryUlong(Request, Adapter->AutoConfigEnabled);
         case OID_DOT11_MAC_ADDRESS:
@@ -1528,6 +1540,13 @@ CywOidSet(
                         CywIndicateDisassociation(Adapter, DOT11_ASSOC_STATUS_UNREACHABLE);
                         CywIndicateLinkState(Adapter, FALSE, 0);
                     }
+                }
+                {
+                    ULONG Value = (CYW_RADIO_SW_DISABLE << CYW_RADIO_SET_MASK_SHIFT) |
+                                  (On ? 0 : CYW_RADIO_SW_DISABLE);
+                    Status = CywFilCmdSet(Adapter, BRCMF_C_SET_RADIO, &Value, sizeof(Value));
+                    if (!NT_SUCCESS(Status))
+                        return CywNtStatusToNdisStatus(Status);
                 }
                 Adapter->RadioOn = On;
                 Request->DATA.SET_INFORMATION.BytesRead = sizeof(BOOLEAN);

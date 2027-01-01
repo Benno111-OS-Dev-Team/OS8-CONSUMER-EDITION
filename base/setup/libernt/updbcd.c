@@ -26,6 +26,7 @@
 #define BCD_OS_DEVICE           0x21000001
 #define BCD_DEFAULT_OBJECT      0x23000003
 #define BCD_DISPLAY_ORDER       0x24000001
+#define BCD_BOOT_SEQUENCE       0x24000002
 #define BCD_TOOLS_DISPLAY_ORDER 0x24000010
 
 #define BCD_DEVICE_PREFIX       16
@@ -149,10 +150,48 @@ OpenBcdStore(
     _Out_ PHKEY Store)
 {
     BOOLEAN Enabled;
+    WCHAR Partition[MAX_PATH], NativePath[MAX_PATH], Mounted[MAX_PATH];
+    WCHAR FilePath[MAX_PATH];
+    DWORD Size = sizeof(Partition), MountedSize = sizeof(Mounted), Error;
+    PCWSTR Relative = L"\\EFI\\LiberNT\\Boot\\BCD";
 
     RtlAdjustPrivilege(SE_RESTORE_PRIVILEGE, TRUE, FALSE, &Enabled);
     RtlAdjustPrivilege(SE_BACKUP_PRIVILEGE, TRUE, FALSE, &Enabled);
-    return RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"BCD00000000", REG_OPTION_BACKUP_RESTORE, KEY_ALL_ACCESS, Store);
+    Error = RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"BCD00000000", REG_OPTION_BACKUP_RESTORE, KEY_ALL_ACCESS, Store);
+
+    /* A multiboot machine can mount a different BCD hive. Match the file
+     * used by OS Boot Manager before treating the registry update as ready. */
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, L"SYSTEM\\Setup", L"SystemPartition", RRF_RT_REG_SZ,
+                     NULL, Partition, &Size) != ERROR_SUCCESS || Partition[0] != L'\\')
+        return Error;
+    if (FAILED(StringCchPrintfW(NativePath, ARRAYSIZE(NativePath), L"%s%s", Partition, Relative)) ||
+        FAILED(StringCchPrintfW(FilePath, ARRAYSIZE(FilePath), L"\\\\?\\GLOBALROOT%s", NativePath)))
+        goto InvalidPath;
+    if (GetFileAttributesW(FilePath) == INVALID_FILE_ATTRIBUTES)
+    {
+        Relative = L"\\Boot\\BCD";
+        if (FAILED(StringCchPrintfW(NativePath, ARRAYSIZE(NativePath), L"%s%s", Partition, Relative)) ||
+            FAILED(StringCchPrintfW(FilePath, ARRAYSIZE(FilePath), L"\\\\?\\GLOBALROOT%s", NativePath)))
+            goto InvalidPath;
+        if (GetFileAttributesW(FilePath) == INVALID_FILE_ATTRIBUTES)
+            return Error; /* Older installations may expose only the mounted hive. */
+    }
+
+    if (Error == ERROR_SUCCESS)
+    {
+        if (RegGetValueW(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Control\\hivelist",
+                         L"\\REGISTRY\\MACHINE\\BCD00000000", RRF_RT_REG_SZ,
+                         NULL, Mounted, &MountedSize) != ERROR_SUCCESS ||
+            _wcsicmp(Mounted, NativePath) == 0)
+            return ERROR_SUCCESS;
+        RegCloseKey(*Store);
+    }
+    return OpenBcdStoreFile(FilePath, Store);
+
+InvalidPath:
+    if (Error == ERROR_SUCCESS)
+        RegCloseKey(*Store);
+    return ERROR_BUFFER_OVERFLOW;
 }
 
 static LONG
@@ -579,6 +618,43 @@ FindRunningEntry(
     return Error;
 }
 
+/* The one-shot list overrides the menu default. Include the currently
+ * installed entry so a failed staged loader still has a safe fallback. */
+DWORD
+ArmBcdUpgradeEntry(
+    _In_ HKEY Store,
+    _In_ PCWSTR EntryId,
+    _In_ PCWSTR LoaderPath,
+    _In_ PCWSTR PreviousDefault)
+{
+    WCHAR Installed[UPDATE_ID_CHARS], Check[UPDATE_ID_CHARS];
+    WCHAR Sequence[2 * UPDATE_ID_CHARS + 1], Readback[ARRAYSIZE(Sequence)];
+    DWORD Size = sizeof(Readback), Error;
+
+    if (!IsStagedEntry(Store, EntryId, LoaderPath))
+        return ERROR_INVALID_DATA;
+    Error = FindRunningEntry(Store, LoaderPath, PreviousDefault, NULL, Installed);
+    if (Error != ERROR_SUCCESS)
+        return Error;
+    ZeroMemory(Sequence, sizeof(Sequence));
+    StringCchCopyW(Sequence, UPDATE_ID_CHARS, EntryId);
+    StringCchCopyW(Sequence + UPDATE_ID_CHARS, UPDATE_ID_CHARS, Installed);
+    Error = UpdateDisplayOrder(Store, EntryId, TRUE);
+    if (Error == ERROR_SUCCESS)
+        Error = WriteString(Store, BCD_BOOTMGR, BCD_DEFAULT_OBJECT, EntryId);
+    if (Error == ERROR_SUCCESS)
+        Error = WriteElement(Store, BCD_BOOTMGR, BCD_BOOT_SEQUENCE, REG_MULTI_SZ, Sequence, sizeof(Sequence));
+    if (Error == ERROR_SUCCESS)
+        Error = RegFlushKey(Store);
+    if (Error == ERROR_SUCCESS &&
+        (ReadString(Store, BCD_BOOTMGR, BCD_DEFAULT_OBJECT, Check, ARRAYSIZE(Check)) != ERROR_SUCCESS ||
+         _wcsicmp(Check, EntryId) != 0 ||
+         ReadElement(Store, BCD_BOOTMGR, BCD_BOOT_SEQUENCE, REG_MULTI_SZ, Readback, &Size) != ERROR_SUCCESS ||
+         Size != sizeof(Sequence) || memcmp(Readback, Sequence, Size) != 0))
+        Error = ERROR_INVALID_DATA;
+    return Error;
+}
+
 DWORD
 RemoveBcdUpgradeEntries(
     _In_ HKEY Store,
@@ -603,6 +679,24 @@ RemoveBcdUpgradeEntries(
         if (Error == ERROR_SUCCESS)
             Error = WriteString(Store, BCD_BOOTMGR, BCD_DEFAULT_OBJECT, Installed);
         DPRINT1("Default boot entry %S restored to %S: %ld\n", Default, Installed, Error);
+    }
+
+    if (Error == ERROR_SUCCESS && Count)
+    {
+        WCHAR Sequence[2 * UPDATE_ID_CHARS + 1];
+        DWORD Size = sizeof(Sequence);
+        if (ReadElement(Store, BCD_BOOTMGR, BCD_BOOT_SEQUENCE, REG_MULTI_SZ, Sequence, &Size) == ERROR_SUCCESS &&
+            Size >= UPDATE_ID_CHARS * sizeof(WCHAR) && Sequence[UPDATE_ID_CHARS - 1] == UNICODE_NULL &&
+            IsStagedEntry(Store, Sequence, LoaderPath))
+        {
+            HKEY Element;
+            Error = OpenElement(Store, BCD_BOOTMGR, BCD_BOOT_SEQUENCE, DELETE, FALSE, &Element);
+            if (Error == ERROR_SUCCESS)
+            {
+                Error = RtlNtStatusToDosError(NtDeleteKey(Element));
+                RegCloseKey(Element);
+            }
+        }
     }
 
     for (Index = 0; Error == ERROR_SUCCESS && Index < Count; Index++)

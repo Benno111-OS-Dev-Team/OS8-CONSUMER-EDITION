@@ -339,16 +339,21 @@ DWORD _RpcSetInterface(
             const WLAN_PHY_RADIO_STATE *prs = (const WLAN_PHY_RADIO_STATE *)pData;
             BOOL on;
 
-            if (dwDataSize < sizeof(WLAN_PHY_RADIO_STATE))
+            if (dwDataSize < sizeof(WLAN_PHY_RADIO_STATE) || prs->dwPhyIndex != 0 ||
+                (prs->dot11SoftwareRadioState != dot11_radio_state_on &&
+                 prs->dot11SoftwareRadioState != dot11_radio_state_off))
             {
                 dwResult = ERROR_INVALID_PARAMETER;
                 break;
             }
             on = (prs->dot11SoftwareRadioState != dot11_radio_state_off);
-            if (on != iface->RadioOn)
+            dwResult = NwifiSetRadio(iface, on);
+            if (dwResult == ERROR_SUCCESS)
             {
                 iface->RadioOn = on;
+                iface->SoftwareRadioState = on ? dot11_radio_state_on : dot11_radio_state_off;
                 WlanSvcStoreRadioState(iface);
+                NwifiQueryRadio(iface, FALSE);
                 if (!on)
                 {
                     if (iface->Connected)

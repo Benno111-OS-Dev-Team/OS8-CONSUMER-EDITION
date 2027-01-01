@@ -299,6 +299,8 @@ typedef struct _WLANSVC_INTERFACE
     DOT11_MAC_ADDRESS     MacAddress;
     DOT11_PHY_TYPE        PhyType;
     BOOL                  RadioOn;
+    DOT11_RADIO_STATE     SoftwareRadioState;
+    DOT11_RADIO_STATE     HardwareRadioState;
     BOOL                  AutoConfigEnabled;
     ULONGLONG             LastAutoConnectTick;
 
@@ -438,6 +440,8 @@ DWORD NwifiDisconnect(ULONG InterfaceIndex, ULONG64 UpperLuid,
                       const DOT11_MAC_ADDRESS *pMac);
 DWORD NwifiGetAuthCipherPairs(ULONG InterfaceIndex, ULONG64 UpperLuid,
                               PNWIFI_AUTH_CIPHER_PAIRS *ppPairs);
+DWORD NwifiSetRadio(PWLANSVC_INTERFACE Iface, BOOL On);
+DWORD NwifiQueryRadio(PWLANSVC_INTERFACE Iface, BOOL QueryAntennas);
 DWORD NwifiQueryCapability(ULONG InterfaceIndex, ULONG64 UpperLuid,
                            const DOT11_MAC_ADDRESS *pMac,
                            PNWIFI_INTERFACE_CAPABILITY pCapability);

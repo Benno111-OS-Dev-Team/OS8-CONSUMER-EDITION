@@ -65,6 +65,9 @@
 #define IOCTL_NWIFI_IHV_CONTROL         _NWIFI_CTL(0x09)
 /* IN: NWIFI_INTERFACE_REF  OUT: NWIFI_INTERFACE_CAPABILITY. */
 #define IOCTL_NWIFI_QUERY_CAPABILITY    _NWIFI_CTL(0x0A)
+/* IN: NWIFI_RADIO_REQUEST; OUT (query only): NWIFI_RADIO_STATE. */
+#define IOCTL_NWIFI_QUERY_RADIO         _NWIFI_CTL(0x0B)
+#define IOCTL_NWIFI_SET_RADIO           CTL_CODE(FILE_DEVICE_NETWORK, NWIFI_IOCTL_BASE + 0x0C, METHOD_BUFFERED, FILE_WRITE_ACCESS)
 
 /* ===========================================================================
  *  Payload structures
@@ -82,6 +85,27 @@ typedef struct _NWIFI_INTERFACE_REF
     GUID   InterfaceGuid;
     GUID   AdapterGuid;
 } NWIFI_INTERFACE_REF, *PNWIFI_INTERFACE_REF;
+
+#define NWIFI_RADIO_UNKNOWN 0
+#define NWIFI_RADIO_ON      1
+#define NWIFI_RADIO_OFF     2
+#define NWIFI_ANTENNAS_UNKNOWN ((ULONG)-1)
+
+typedef struct _NWIFI_RADIO_REQUEST
+{
+    NWIFI_INTERFACE_REF Interface;
+    ULONG SoftwareState;
+    ULONG QueryAntennas;
+} NWIFI_RADIO_REQUEST, *PNWIFI_RADIO_REQUEST;
+
+typedef struct _NWIFI_RADIO_STATE
+{
+    ULONG Size;
+    ULONG SoftwareState;
+    ULONG HardwareState;
+    ULONG TxAntennaCount;
+    ULONG RxAntennaCount;
+} NWIFI_RADIO_STATE, *PNWIFI_RADIO_STATE;
 
 typedef struct _NWIFI_INTERFACE_LIST
 {

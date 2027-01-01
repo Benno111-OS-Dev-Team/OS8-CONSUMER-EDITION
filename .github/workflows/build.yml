@@ -356,6 +356,13 @@ jobs:
         }
         if [[ "$LIVE_CD" == true && ( "$BUILD_TYPE" != debug || "$ARCH" == i386 ) ]]; then
           pack "$OUTDIR/OS8-$IMAGE_TAG.iso" "OS8-$IMAGE_TAG.iso"
+          if [[ ( "$ARCH" == amd64 || "$ARCH" == i386 ) && -f "$RUNNER_TEMP/nightly/OS8-$IMAGE_TAG.iso.zip" ]]; then
+            python3 sdk/tools/make_offline_update.py \
+              --exe "$OUTDIR/base/setup/libernt/lntupdate.exe" \
+              --archive "$RUNNER_TEMP/nightly/OS8-$IMAGE_TAG.iso.zip" \
+              --output "$RUNNER_TEMP/nightly/OS8-$IMAGE_TAG-update.exe" \
+              --build "$GITHUB_RUN_NUMBER" --arch "$ARCH"
+          fi
         fi
         if [[ "$LIVE_CD" != true || "$BUILD_TYPE" == debug || "$ARCH" == i386 ]]; then
           pack "$OUTDIR/OS8.img" "OS8-$IMAGE_TAG.img"
@@ -421,7 +428,7 @@ jobs:
         # Download only the compressed, successful nightly outputs, not the raw
         # 4 GiB disk images or unrelated cache and signing artifacts.
         gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern 'nightly-*' --dir "$DOWNLOADS"
-        find "$DOWNLOADS" -type f \( -name '*.zip' -o -name '*.zip.part[0-9][0-9][0-9]' \) -exec mv -t "$RELEASE" {} +
+        find "$DOWNLOADS" -type f \( -name '*.zip' -o -name '*.zip.part[0-9][0-9][0-9]' -o -name 'OS8-*-update.exe' \) -exec mv -t "$RELEASE" {} +
         find "$RELEASE" -maxdepth 1 -type f -name 'OS8-*' -print -quit | grep -q .
         if [[ "$MEDIA_RESULT" == success ]]; then
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name OS8-media-tool --dir "$RELEASE"

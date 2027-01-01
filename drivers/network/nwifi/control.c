@@ -342,6 +342,52 @@ NwifiIoctlIhvControl(
     return NwifiMapNdisStatus(NdisStatus);
 }
 
+/* Do not invent antenna counts for firmware-managed or legacy miniports.
+ * Report only entries the miniport explicitly marks as supported. */
+static ULONG
+NwifiQueryAntennaCount(
+    _In_ PNWIFI_ADAPTER Adapter,
+    _In_ NDIS_OID Oid)
+{
+    struct
+    {
+        ULONG NumEntries;
+        ULONG TotalEntries;
+        DOT11_SUPPORTED_ANTENNA Entries[32];
+    } List;
+    ULONG Bytes = 0, Index, Count = 0;
+
+    RtlZeroMemory(&List, sizeof(List));
+    if (NwifiDoRequest(Adapter, NdisRequestQueryInformation, Oid,
+                       &List, sizeof(List), &Bytes) != NDIS_STATUS_SUCCESS ||
+        Bytes < FIELD_OFFSET(DOT11_SUPPORTED_ANTENNA_LIST, dot11SupportedAntenna) ||
+        List.NumEntries > RTL_NUMBER_OF(List.Entries) ||
+        List.NumEntries != List.TotalEntries ||
+        Bytes < FIELD_OFFSET(DOT11_SUPPORTED_ANTENNA_LIST, dot11SupportedAntenna) +
+                List.NumEntries * sizeof(List.Entries[0]))
+        return NWIFI_ANTENNAS_UNKNOWN;
+
+    for (Index = 0; Index < List.NumEntries; Index++)
+        if (List.Entries[Index].bSupportedAntenna)
+            Count++;
+    return Count;
+}
+
+static ULONG
+NwifiQueryRadioOid(
+    _In_ PNWIFI_ADAPTER Adapter,
+    _In_ NDIS_OID Oid)
+{
+    BOOLEAN On = FALSE;
+    ULONG Bytes = 0;
+
+    if (NwifiDoRequest(Adapter, NdisRequestQueryInformation, Oid,
+                       &On, sizeof(On), &Bytes) != NDIS_STATUS_SUCCESS ||
+        Bytes != sizeof(On))
+        return NWIFI_RADIO_UNKNOWN;
+    return On ? NWIFI_RADIO_ON : NWIFI_RADIO_OFF;
+}
+
 /* ===========================================================================
  *  IRP_MJ_DEVICE_CONTROL dispatch
  * ===========================================================================
@@ -696,6 +742,66 @@ NwifiDispatchDeviceControl(
             NwifiFree(List);
             Info = Out->Size;
             Status = STATUS_SUCCESS;
+            break;
+        }
+
+        case IOCTL_NWIFI_QUERY_RADIO:
+        case IOCTL_NWIFI_SET_RADIO:
+        {
+            PNWIFI_RADIO_REQUEST Req = (PNWIFI_RADIO_REQUEST)Buffer;
+            NWIFI_RADIO_STATE State;
+            BOOLEAN On;
+
+            if (InLen < sizeof(*Req) || Req->Interface.Size != sizeof(Req->Interface) ||
+                Req->QueryAntennas > 1 ||
+                (Ioctl == IOCTL_NWIFI_SET_RADIO &&
+                 Req->SoftwareState != NWIFI_RADIO_ON && Req->SoftwareState != NWIFI_RADIO_OFF))
+            {
+                Status = STATUS_INVALID_PARAMETER;
+                break;
+            }
+            if (Ioctl == IOCTL_NWIFI_QUERY_RADIO && OutLen < sizeof(State))
+            {
+                Status = STATUS_BUFFER_TOO_SMALL;
+                Info = sizeof(State);
+                break;
+            }
+            Adapter = NwifiReferenceAdapterByIndex(Req->Interface.InterfaceIndex);
+            if (Adapter == NULL)
+            {
+                Status = STATUS_OBJECT_NAME_NOT_FOUND;
+                break;
+            }
+            if (RtlCompareMemory(Adapter->MacAddress, Req->Interface.MacAddress.ucDot11MacAddress,
+                                 IEEE80211_ADDR_LEN) != IEEE80211_ADDR_LEN)
+            {
+                NwifiDereferenceAdapter(Adapter);
+                Status = STATUS_OBJECT_NAME_NOT_FOUND;
+                break;
+            }
+            if (Ioctl == IOCTL_NWIFI_SET_RADIO)
+            {
+                On = Req->SoftwareState == NWIFI_RADIO_ON;
+                NdisStatus = NwifiDoRequest(Adapter, NdisRequestSetInformation,
+                                            OID_DOT11_NIC_POWER_STATE, &On, sizeof(On), NULL);
+                Status = NwifiMapNdisStatus(NdisStatus);
+            }
+            else
+            {
+                State.Size = sizeof(State);
+                State.SoftwareState = NwifiQueryRadioOid(Adapter, OID_DOT11_NIC_POWER_STATE);
+                State.HardwareState = NwifiQueryRadioOid(Adapter, OID_DOT11_HARDWARE_PHY_STATE);
+                State.TxAntennaCount = State.RxAntennaCount = NWIFI_ANTENNAS_UNKNOWN;
+                if (Req->QueryAntennas)
+                {
+                    State.TxAntennaCount = NwifiQueryAntennaCount(Adapter, OID_DOT11_SUPPORTED_TX_ANTENNA);
+                    State.RxAntennaCount = NwifiQueryAntennaCount(Adapter, OID_DOT11_SUPPORTED_RX_ANTENNA);
+                }
+                RtlCopyMemory(Buffer, &State, sizeof(State));
+                Info = sizeof(State);
+                Status = STATUS_SUCCESS;
+            }
+            NwifiDereferenceAdapter(Adapter);
             break;
         }
 
