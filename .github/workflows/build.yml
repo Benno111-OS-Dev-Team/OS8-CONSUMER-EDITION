@@ -390,6 +390,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       BUILD_RESULT: ${{ needs.build-linux.result }}
       MEDIA_RESULT: ${{ needs.media-tool.result }}
+      ROLLING_TAG: nightly2
     steps:
     - name: Publish nightly prereleases
       shell: bash
@@ -406,8 +407,7 @@ jobs:
         # If a newer successful run has already published, it must never be
         # replaced by an older build that happened to finish later.
         ROLLING="$RUNNER_TEMP/rolling.json"
-        if gh release view nightly --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,body,targetCommitish > "$ROLLING" 2>/dev/null; then
-          jq -e '.isPrerelease' "$ROLLING" >/dev/null
+        if gh release view "$ROLLING_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,body,targetCommitish > "$ROLLING" 2>/dev/null; then
           LAST=$(jq -r '.body | try capture("nightly-run-number: (?<n>[0-9]+)").n // "0"' "$ROLLING")
           LAST=${LAST:-0}
           # Resume a draft left by an interrupted attempt of this same run.
@@ -480,9 +480,12 @@ jobs:
         printf '\n<!-- nightly-run-number: %s -->\n' "$GITHUB_RUN_NUMBER" >> "$NOTES"
 
         if [[ ! -s "$ROLLING" ]]; then
-          gh release create nightly --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "OS Nightly (latest successful build)" --notes-file "$NOTES" --prerelease --draft --latest=false
+          gh release create "$ROLLING_TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "OS Nightly (latest successful build)" --notes-file "$NOTES" --prerelease --draft --latest=false
+        elif ! jq -e '.isPrerelease' "$ROLLING" >/dev/null; then
+          # The designated rolling tag may have been created manually.
+          gh release edit "$ROLLING_TAG" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false
         fi
-        gh release upload nightly --repo "$GITHUB_REPOSITORY" --clobber "$RELEASE"/*
+        gh release upload "$ROLLING_TAG" --repo "$GITHUB_REPOSITORY" --clobber "$RELEASE"/*
 
         # OS Update needs a stable URL and the exact installed inventory build
         # (LIBERNT_BUILD_NUMBER defaults to GITHUB_RUN_NUMBER). Publish only
@@ -512,7 +515,7 @@ jobs:
             size=$(stat -c %s "$archive")
             jq -n --arg arch "$arch" --argjson build "$GITHUB_RUN_NUMBER" \
               --arg name "OS Nightly (build $GITHUB_RUN_NUMBER)" \
-              --arg url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/nightly/$asset" \
+              --arg url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$ROLLING_TAG/$asset" \
               --arg sha256 "$checksum" --argjson size "$size" --rawfile notes "$NOTES" \
               '{available:true,arch:$arch,tag_id:$build,build:$build,tag_name:$name,url:$url,sha256:$sha256,size:$size,notes:$notes}' > "$manifest"
           else
@@ -522,21 +525,21 @@ jobs:
         done
         # Assets are uploaded before these catalogs can advertise them; keep
         # the previous assets until both new manifests have been published.
-        gh release upload nightly --repo "$GITHUB_REPOSITORY" --clobber "$MANIFESTS"/*
+        gh release upload "$ROLLING_TAG" --repo "$GITHUB_REPOSITORY" --clobber "$MANIFESTS"/*
 
         # GitHub's release target only creates a missing tag. Move this dedicated
         # rolling prerelease tag explicitly; dated and stable tags are untouched.
-        if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/nightly" >/dev/null 2>&1; then
-          gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/nightly" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+        if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$ROLLING_TAG" >/dev/null 2>&1; then
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$ROLLING_TAG" -f sha="$GITHUB_SHA" -F force=true >/dev/null
         else
-          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref=refs/tags/nightly -f sha="$GITHUB_SHA" >/dev/null
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$ROLLING_TAG" -f sha="$GITHUB_SHA" >/dev/null
         fi
-        gh release edit nightly --repo "$GITHUB_REPOSITORY" --title "OS Nightly (build $GITHUB_RUN_NUMBER)" --notes-file "$NOTES" --prerelease --draft=false --latest=false
+        gh release edit "$ROLLING_TAG" --repo "$GITHUB_REPOSITORY" --title "OS Nightly (build $GITHUB_RUN_NUMBER)" --notes-file "$NOTES" --prerelease --draft=false --latest=false
 
         # Prune old rolling assets only after publishing the complete new set.
-        gh release view nightly --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' |
+        gh release view "$ROLLING_TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' |
           while IFS= read -r name; do
             if [[ "$name" =~ ^build-[0-9]+- && "$name" != "build-$GITHUB_RUN_NUMBER-"* ]]; then
-              gh release delete-asset nightly "$name" --repo "$GITHUB_REPOSITORY" --yes
+              gh release delete-asset "$ROLLING_TAG" "$name" --repo "$GITHUB_REPOSITORY" --yes
             fi
           done

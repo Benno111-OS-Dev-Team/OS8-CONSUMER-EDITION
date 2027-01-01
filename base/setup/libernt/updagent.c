@@ -35,7 +35,7 @@
 #define FILETIME_SECOND         10000000ULL
 /* The built-in channel is a public, architecture-specific release manifest.
  * The legacy registry Server value remains an optional dynamic API override. */
-#define DEFAULT_SERVER          L"https://github.com/Benno111-OS-Dev-Team/OS8-CONSUMER-EDITION/releases/download/nightly"
+#define DEFAULT_SERVER          L"https://github.com/Benno111-OS-Dev-Team/OS8-CONSUMER-EDITION/releases/download/nightly2"
 #define BITS_POLL               500
 #define BITS_NO_PROGRESS        (120 * 1000)
 #define STAGE_SPACE_MARGIN      (64ULL * 1024 * 1024)
