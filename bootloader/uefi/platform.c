@@ -42,6 +42,20 @@ typedef struct _FW_GOP_TRANSFORM
     EFI_GRAPHICS_OUTPUT_PROTOCOL* LinearGop;
 } FW_GOP_TRANSFORM, *PFW_GOP_TRANSFORM;
 
+/* Apple Framebuffer Info ABI: OpenCorePkg/Include/Apple/Protocol/AppleFramebufferInfo.h.
+ * Pre-GOP Intel Mac firmware exposes a linear BGRA framebuffer by this ABI. */
+typedef struct _FW_APPLE_SCREEN_INFO FW_APPLE_SCREEN_INFO;
+struct _FW_APPLE_SCREEN_INFO
+{
+    EFI_STATUS (EFIAPI *GetInfo)(FW_APPLE_SCREEN_INFO* This,
+                                UINT64* BaseAddress,
+                                UINT32* FrameBufferSize,
+                                UINT32* BytesPerRow,
+                                UINT32* Width,
+                                UINT32* Height,
+                                UINT32* Depth);
+};
+
 const USHORT FwApplicationSubsystem = IMAGE_SUBSYSTEM_EFI_APPLICATION;
 /* UEFI 2.10 section 2.1.1: 32-bit ARM applications carry the Thumb mixed machine type. */
 const BOOLEAN FwUefiFirmware = TRUE;
@@ -53,6 +67,8 @@ static EFI_GUID FwAcpi10Guid = ACPI_10_TABLE_GUID;
 static EFI_GUID FwSmbios3Guid = SMBIOS3_TABLE_GUID;
 static EFI_GUID FwSmbiosGuid = SMBIOS_TABLE_GUID;
 static EFI_GUID FwGraphicsOutputGuid = EFI_GRAPHICS_OUTPUT_PROTOCOL_GUID;
+static EFI_GUID FwAppleScreenInfoGuid =
+    {0xe316e100, 0x0751, 0x4c49, {0x90, 0x56, 0x48, 0x6c, 0x7e, 0x47, 0x29, 0x03}};
 static EFI_GUID FwLoadedImageProtocolGuid = EFI_LOADED_IMAGE_PROTOCOL_GUID;
 static EFI_GUID FwDevicePathGuid = EFI_DEVICE_PATH_PROTOCOL_GUID;
 static EFI_GUID FwPciIoGuid = EFI_PCI_IO_PROTOCOL_GUID;
@@ -180,12 +196,13 @@ FwGetGopTransform(
 
 static
 VOID
-FwGetGopPciLocation(
-    _In_ EFI_GRAPHICS_OUTPUT_PROTOCOL* ConsoleGop,
+FwGetDisplayPciLocation(
+    _In_ EFI_GUID* Protocol,
+    _In_ VOID* Display,
     _Inout_ PCM_FRAMEBUF_DEVICE_DATA Data)
 {
     EFI_BOOT_SERVICES* BootServices = GlobalSystemTable->BootServices;
-    EFI_GRAPHICS_OUTPUT_PROTOCOL* HandleGop;
+    VOID* HandleDisplay;
     EFI_DEVICE_PATH_PROTOCOL* Path;
     EFI_PCI_IO_PROTOCOL* PciIo;
     EFI_HANDLE PciHandle;
@@ -197,7 +214,7 @@ FwGetGopPciLocation(
     ASSERT(Data->PciLocationValid == 0);
 
     if (EFI_ERROR(BootServices->LocateHandleBuffer(ByProtocol,
-                                                   &FwGraphicsOutputGuid,
+                                                   Protocol,
                                                    NULL,
                                                    &HandleCount,
                                                    &Handles)) ||
@@ -208,9 +225,9 @@ FwGetGopPciLocation(
 
     for (i = 0; i < HandleCount; i++)
     {
-        HandleGop = NULL;
-        if (EFI_ERROR(BootServices->HandleProtocol(Handles[i], &FwGraphicsOutputGuid, (VOID**)&HandleGop)) ||
-            HandleGop != ConsoleGop)
+        HandleDisplay = NULL;
+        if (EFI_ERROR(BootServices->HandleProtocol(Handles[i], Protocol, (VOID**)&HandleDisplay)) ||
+            HandleDisplay != Display)
         {
             continue;
         }
@@ -521,7 +538,7 @@ FwDescribeGop(
         Data->LogicalHeight = Transform->LogicalHeight;
     }
 
-    FwGetGopPciLocation(ConsoleGop, Data);
+    FwGetDisplayPciLocation(&FwGraphicsOutputGuid, ConsoleGop, Data);
 
     *Base = Gop->Mode->FrameBufferBase;
     *Size = (ULONG)Gop->Mode->FrameBufferSize;
@@ -563,18 +580,96 @@ FwFindFrameBuffer(
     return Found;
 }
 
+/* No GOP on some Intel Macs. Use only a firmware-provided address and pitch;
+ * neither UGA resolution alone nor an arbitrary PCI BAR identifies scanout. */
+static
+BOOLEAN
+FwDescribeAppleScreen(
+    _In_ FW_APPLE_SCREEN_INFO* Screen,
+    _Out_ PCM_FRAMEBUF_DEVICE_DATA Data,
+    _Out_ PULONGLONG Base,
+    _Out_ PULONG Size)
+{
+    UINT64 Address = 0, Footprint;
+    /* Some older Screen Info descriptions give the size as UINT64. Reserve
+     * both words while calling the published UINT32 interface. */
+    union { UINT64 Storage; UINT32 Size; } Reported = {0};
+    UINT32 RowBytes = 0, Width = 0, Height = 0, Depth = 0;
+
+    if (!Screen || !Screen->GetInfo ||
+        EFI_ERROR(Screen->GetInfo(Screen, &Address, &Reported.Size,
+                                  &RowBytes, &Width, &Height, &Depth)))
+    {
+        return FALSE;
+    }
+
+    Footprint = (UINT64)RowBytes * Height;
+    if (!Address || (Address & 3) || Depth != FW_COLOR_BITS ||
+        !Width || !Height || (RowBytes & 3) || RowBytes / 4 < Width ||
+        !Footprint || Footprint > Reported.Size || Footprint > MAXULONG ||
+        Address > (UINT64)((ULONG_PTR)-1) ||
+        Footprint - 1 > (UINT64)((ULONG_PTR)-1) - Address)
+    {
+        return FALSE;
+    }
+
+    RtlZeroMemory(Data, sizeof(*Data));
+    Data->ScreenWidth = Data->LogicalWidth = Width;
+    Data->ScreenHeight = Data->LogicalHeight = Height;
+    Data->BitsPerPixel = FW_COLOR_BITS;
+    Data->PixelsPerScanLine = RowBytes / 4;
+    Data->PixelMasks.RedMask = FW_MASK_BLUE;
+    Data->PixelMasks.GreenMask = FW_MASK_GREEN;
+    Data->PixelMasks.BlueMask = FW_MASK_RED;
+    Data->PixelMasks.ReservedMask = FW_MASK_UNUSED;
+    Data->TransformFlags = LOADER_PARAMETER_FRAMEBUFFER_FLAG_FIXED_SCANOUT;
+    FwGetDisplayPciLocation(&FwAppleScreenInfoGuid, Screen, Data);
+    *Base = Address;
+    *Size = (ULONG)Footprint;
+    return TRUE;
+}
+
+static
+BOOLEAN
+FwFindAppleScreen(
+    _Out_ PCM_FRAMEBUF_DEVICE_DATA Data,
+    _Out_ PULONGLONG Base,
+    _Out_ PULONG Size)
+{
+    EFI_BOOT_SERVICES* BootServices = GlobalSystemTable->BootServices;
+    EFI_HANDLE* Handles = NULL;
+    UINTN Count = 0, i;
+    FW_APPLE_SCREEN_INFO* Screen;
+    BOOLEAN Found = FALSE;
+
+    if (EFI_ERROR(BootServices->LocateHandleBuffer(ByProtocol, &FwAppleScreenInfoGuid,
+                                                    NULL, &Count, &Handles)) || !Handles)
+        return FALSE;
+
+    for (i = 0; i < Count && !Found; i++)
+    {
+        Screen = NULL;
+        if (!EFI_ERROR(BootServices->HandleProtocol(Handles[i], &FwAppleScreenInfoGuid,
+                                                     (VOID**)&Screen)))
+            Found = FwDescribeAppleScreen(Screen, Data, Base, Size);
+    }
+    BootServices->FreePool(Handles);
+    return Found;
+}
+
 BOOLEAN
 FwGetFrameBuffer(
     _Out_ PCM_FRAMEBUF_DEVICE_DATA Data,
     _Out_ PULONGLONG Base,
     _Out_ PULONG Size)
 {
-    EFI_GRAPHICS_OUTPUT_PROTOCOL* Gop;
+    EFI_GRAPHICS_OUTPUT_PROTOCOL* Gop = NULL;
 
-    if (EFI_ERROR(GlobalSystemTable->BootServices->LocateProtocol(&FwGraphicsOutputGuid, NULL, (VOID**)&Gop)))
-        return FALSE;
+    if (!EFI_ERROR(GlobalSystemTable->BootServices->LocateProtocol(&FwGraphicsOutputGuid, NULL, (VOID**)&Gop)) &&
+        FwDescribeGop(Gop, Data, Base, Size))
+        return TRUE;
 
-    return FwDescribeGop(Gop, Data, Base, Size) || FwFindFrameBuffer(Data, Base, Size);
+    return FwFindFrameBuffer(Data, Base, Size) || FwFindAppleScreen(Data, Base, Size);
 }
 
 BOOLEAN

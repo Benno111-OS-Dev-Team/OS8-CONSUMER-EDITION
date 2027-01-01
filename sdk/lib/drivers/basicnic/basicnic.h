@@ -9,6 +9,7 @@
 
 /* Set before an adapter starts, it lets every multicast frame in as well as unicast and broadcast. */
 extern BOOLEAN BasicNicMulticast;
+extern PKDNET_EXTENSIBILITY_IMPORTS KdNetExtensibilityImports;
 
 typedef
 BOOLEAN
@@ -35,5 +36,10 @@ BasicNicBindRealtek(
 
 BOOLEAN
 BasicNicBindVirtio(
+    _Inout_ PDEBUG_DEVICE_DESCRIPTOR Device,
+    _Inout_ PKDNET_EXTENSIBILITY_EXPORTS Exports);
+
+BOOLEAN
+BasicNicBindMcp79(
     _Inout_ PDEBUG_DEVICE_DESCRIPTOR Device,
     _Inout_ PKDNET_EXTENSIBILITY_EXPORTS Exports);

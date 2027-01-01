@@ -3,6 +3,7 @@ list(APPEND SOURCE
     e100.c
     e1000.c
     basicnic.c
+    mcp79.c
     realtek.c
     virtio.c)
 

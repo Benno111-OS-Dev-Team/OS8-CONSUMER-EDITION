@@ -48,3 +48,27 @@ To request this conservative ISO path immediately, press F10 on the installation
 Choose **Advanced setup messages** under startup settings (or append `SETUPMESSAGES` in the F10 boot option editor). This keeps the raised OS logo and gray, rounded progress bar, showing the most recent loader and kernel checkpoint below it. Unlike verbose startup, the named menu profile requests no kernel debugger. Verbose startup and USB diagnostics retain their scrolling display.
 
 A fresh interactive installation now boots into system setup before the first sign-in. It completes system component registration, asks for regional preferences, optional services (OS Update checks, printing and file sharing), additional software and the first administrator account. Single-user automatic sign-in is optional; shared computers require a password. Failed or cancelled first-boot setup stays pending and Winlogon offers a retry or restart. Existing installations and unattended setup retain their prior installation flow.
+
+## 2009 iMac (GeForce 9400M) device support
+
+* The OS Basic Ethernet miniport includes an experimental native NVIDIA MCP79
+  backend for PCI IDs 10de:0ab0–0ab3. The 2009 GeForce 9400M iMac uses this
+  chipset on known configurations. The backend uses polled 40-bit DMA rings,
+  standard MII PHY negotiation, unicast/broadcast/multicast receive, and
+  standard MTU; it does not offer checksum/segmentation offload or jumbo
+  frames. A bounded PHY probe fails the device rather than inventing a MAC
+  address or trying to drive an unknown controller. Register and descriptor
+  reference: [FreeBSD nfe](https://github.com/freebsd/freebsd-src/tree/main/sys/dev/nfe)
+  (ISC). Native Broadcom controllers on other iMac variants are not covered.
+* Basic Ethernet also offers lower-priority compatible-ID matches for the
+  Intel gigabit and 2.5 GbE controllers implemented in the shared basicnic
+  Intel backend. A vendor-specific driver remains preferred.
+* On Intel Mac EFI firmware that does not publish usable GOP scanout, the
+  loader checks Apple Framebuffer Info and validates the firmware's address,
+  size, depth and pitch before handing the existing BGRA scanout to Basic
+  Display. The interface definition is documented in
+  [OpenCorePkg](https://github.com/acidanthera/OpenCorePkg/blob/master/Include/Apple/Protocol/AppleFramebufferInfo.h).
+  This is firmware-initialized display support with software rendering, not
+  accelerated NVIDIA 9400M graphics, independent mode-setting or external
+  display support. The firmware must expose GOP or Apple Framebuffer Info.
+  These paths still require confirmation on the physical iMac.
