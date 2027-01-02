@@ -72,3 +72,35 @@ A fresh interactive installation now boots into system setup before the first si
   accelerated NVIDIA 9400M graphics, independent mode-setting or external
   display support. The firmware must expose GOP or Apple Framebuffer Info.
   These paths still require confirmation on the physical iMac.
+
+### EFI display-driver compatibility workaround
+
+Intel iMacs can have a valid firmware framebuffer without a PCI device path
+for the graphics adapter. On Intel EFI boots identified as an iMac by
+SMBIOS, the loader now attempts to associate such a framebuffer with the
+one display controller whose firmware-reported PCI memory BAR contains
+the entire framebuffer. It skips ambiguous matches and never probes or
+reprograms PCI BARs. This avoids giving the display stack the wrong POST
+display owner. Existing valid firmware PCI paths and BIOS boots are unchanged.
+
+If a display driver still fails to initialize because legacy VGA/PCI decode
+was not enabled by EFI, select the OS or Setup boot entry, press F10 and
+append:
+
+    IMACDISPLAYCOMPAT VERBOSEBOOT
+
+The optional setting uses the EFI PCI I/O protocol's Attributes operation to
+enable only the missing, supported memory, I/O and legacy VGA forwarding
+attributes on the verified boot display controller. It requests no DMA/bus
+mastering, executes no video ROM, and does not change PCI BAR addresses.
+The setting is ignored on non-Intel-iMac EFI systems and skipped if no valid
+framebuffer or unique, single VGA adapter can be established. If the firmware
+rejects the request, the loader attempts to undo only the newly requested
+attributes and continues the boot. The verbose log reports whether the
+display was identified and whether the attributes changed or were skipped.
+
+The firmware interface and resource descriptors are specified in
+[UEFI 2.10, section 14.4](https://uefi.org/specs/UEFI/2.10/14_Protocols_PCI_Bus_Support.html).
+The option is experimental and may not fix cases where the GPU requires a
+video BIOS POST or a vendor-specific driver. Remove the option and reboot to
+use the usual EFI path. No firmware image or NVRAM variable is written.

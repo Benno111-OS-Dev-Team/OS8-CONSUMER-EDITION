@@ -412,8 +412,11 @@ BOOLEAN
 FwGetFrameBuffer(
     _Out_ PCM_FRAMEBUF_DEVICE_DATA Data,
     _Out_ PULONGLONG Base,
-    _Out_ PULONG Size)
+    _Out_ PULONG Size,
+    _In_ ULONG Flags)
 {
+    UNREFERENCED_PARAMETER(Flags);
+
     if (!BiosGraphics)
         return FALSE;
 

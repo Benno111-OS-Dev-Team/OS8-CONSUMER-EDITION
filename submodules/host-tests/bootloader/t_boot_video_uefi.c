@@ -43,12 +43,28 @@ static void Check(BOOLEAN Uefi, BOOLEAN Screen, BOOLEAN Expected, const char *Wh
     }
 }
 
+static void CheckFlag(const char *Options, const char *Flag, BOOLEAN Expected)
+{
+    Checks++;
+    if (OslFlagRequested(Options, Flag) != Expected)
+    {
+        Failures++;
+        printf("FAIL: option '%s' in '%s'\n", Flag, Options);
+    }
+}
+
 int main(void)
 {
     Check(TRUE, TRUE, TRUE, "UEFI with a firmware screen takes the frame buffer boot video");
     Check(TRUE, FALSE, TRUE, "UEFI without a firmware screen still takes the frame buffer boot video");
     Check(FALSE, TRUE, TRUE, "BIOS with a VESA frame buffer takes the frame buffer boot video");
     Check(FALSE, FALSE, FALSE, "BIOS without a frame buffer keeps the VGA boot video");
+    CheckFlag("", "IMACDISPLAYCOMPAT", FALSE);
+    CheckFlag("VERBOSEBOOT /imacdisplaycompat", "IMACDISPLAYCOMPAT", TRUE);
+    CheckFlag("NOIMACDISPLAYCOMPAT", "IMACDISPLAYCOMPAT", FALSE);
+    CheckFlag("IMACDISPLAYCOMPAT=0", "IMACDISPLAYCOMPAT", FALSE);
+    CheckFlag("IMACDISPLAYCOMPAT USBCOMPAT", "USBCOMPAT", TRUE);
+    CheckFlag("/USBCOMPATOLD", "USBCOMPAT", FALSE);
     printf("%d checks, %d failures\n", Checks, Failures);
     return Failures != 0;
 }

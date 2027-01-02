@@ -141,7 +141,8 @@ OslApplyPortraitPanel(VOID)
 static
 VOID
 OslAddDisplay(
-    _In_ PCONFIGURATION_COMPONENT_DATA Bus)
+    _In_ PCONFIGURATION_COMPONENT_DATA Bus,
+    _In_ ULONG Flags)
 {
     PCM_PARTIAL_RESOURCE_LIST List;
     PCM_PARTIAL_RESOURCE_DESCRIPTOR Descriptor;
@@ -152,7 +153,7 @@ OslAddDisplay(
     ULONG Size, RefreshRate;
     BOOLEAN HasMonitor;
 
-    if (!FwGetFrameBuffer(&OslFrameBuffer, &Base, &VramSize))
+    if (!FwGetFrameBuffer(&OslFrameBuffer, &Base, &VramSize, Flags))
         return;
 
     VramAddress = (ULONG_PTR)Base;
@@ -264,14 +265,26 @@ OslAddAcpi(
 
 PCONFIGURATION_COMPONENT_DATA
 OslBuildConfigurationTree(
-    _Inout_ PLOADER_PARAMETER_BLOCK LoaderBlock)
+    _Inout_ PLOADER_PARAMETER_BLOCK LoaderBlock,
+    _In_ BOOLEAN MacVgaCompatibility)
 {
     PCONFIGURATION_COMPONENT_DATA System, Bus;
     PCM_PARTIAL_RESOURCE_LIST List;
     CHAR Identifier[OSL_IDENTIFIER_CHARS];
-    ULONG Size;
+    ULONG Size, DisplayFlags = 0;
 
     UNREFERENCED_PARAMETER(LoaderBlock);
+
+    if (OslIsIntelImac())
+    {
+        DisplayFlags = FW_FRAMEBUFFER_IMAC;
+        if (MacVgaCompatibility)
+            DisplayFlags |= FW_FRAMEBUFFER_IMAC_VGA;
+    }
+    else if (MacVgaCompatibility)
+    {
+        OslTrace("IMACDISPLAYCOMPAT: ignored on non-Intel-iMac EFI hardware");
+    }
 
     if (!OslGetSystemIdentifier(Identifier, sizeof(Identifier)))
         RtlStringCbCopyA(Identifier, sizeof(Identifier), OslArchSystemIdentifier);
@@ -294,7 +307,7 @@ OslBuildConfigurationTree(
                                  List,
                                  Size);
         if (Bus)
-            OslAddDisplay(Bus);
+            OslAddDisplay(Bus, DisplayFlags);
     }
 
     OslAddAcpi(System);

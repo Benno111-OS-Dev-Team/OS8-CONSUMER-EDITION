@@ -91,7 +91,8 @@ OslArchAddConfiguration(
 
 PCONFIGURATION_COMPONENT_DATA
 OslBuildConfigurationTree(
-    _Inout_ PLOADER_PARAMETER_BLOCK LoaderBlock);
+    _Inout_ PLOADER_PARAMETER_BLOCK LoaderBlock,
+    _In_ BOOLEAN MacVgaCompatibility);
 
 VOID
 OslConvertConfigurationTree(VOID);
@@ -100,6 +101,9 @@ BOOLEAN
 OslGetSystemIdentifier(
     _Out_writes_z_(Size) PSTR Buffer,
     _In_ SIZE_T Size);
+
+BOOLEAN
+OslIsIntelImac(VOID);
 
 BOOLEAN
 OslIsSystemVersion(

@@ -657,19 +657,241 @@ FwFindAppleScreen(
     return Found;
 }
 
+/* UEFI 2.10 section 14.4.18 describes a PCI BAR using ACPI QWORD
+ * address space descriptors (large item 0x8a, 43-byte payload). Accept
+ * only identity-mapped PCI memory; do not infer translated or missing
+ * addresses from the BAR registers or write all ones to probe the BAR. */
+static
+BOOLEAN
+FwMacBarContainsFrameBuffer(
+    _In_ EFI_PCI_IO_PROTOCOL* PciIo,
+    _In_ ULONGLONG Base,
+    _In_ ULONG Size)
+{
+    EFI_BOOT_SERVICES* BootServices = GlobalSystemTable->BootServices;
+    UINT8 Bar;
+    UCHAR* Resource;
+    ULONGLONG Start, Length;
+    BOOLEAN Match;
+
+    if (!PciIo->GetBarAttributes || !Size)
+        return FALSE;
+
+    for (Bar = 0; Bar < 6; ++Bar)
+    {
+        Resource = NULL;
+        if (EFI_ERROR(PciIo->GetBarAttributes(PciIo, Bar, NULL, (VOID**)&Resource)) || !Resource)
+            continue;
+
+        Match = FALSE;
+        /* Read only a complete first memory descriptor, never guess at a
+         * malformed list or a device with a nonzero translation offset. */
+        if (Resource[0] == 0x8a && Resource[1] == 43 && Resource[2] == 0 &&
+            Resource[3] == 0 && LeUlonglong(Resource + 30) == 0)
+        {
+            Start = LeUlonglong(Resource + 14);
+            Length = LeUlonglong(Resource + 38);
+            Match = Start != 0 && Length != 0 && Length - 1 <= (UINT64)-1 - Start &&
+                    Base >= Start && Size <= Length && Base - Start <= Length - Size;
+        }
+        BootServices->FreePool(Resource);
+        if (Match)
+            return TRUE;
+    }
+    return FALSE;
+}
+
+typedef struct _FW_MAC_DISPLAY_PCI
+{
+    EFI_PCI_IO_PROTOCOL* PciIo;
+    UINTN Segment, Bus, Device, Function;
+    BOOLEAN Vga;
+} FW_MAC_DISPLAY_PCI;
+
+static
+BOOLEAN
+FwMacDisplayPci(
+    _In_ EFI_HANDLE Handle,
+    _Out_ FW_MAC_DISPLAY_PCI* Display,
+    _Out_ PBOOLEAN Known)
+{
+    EFI_BOOT_SERVICES* BootServices = GlobalSystemTable->BootServices;
+    ULONG ClassCode;
+
+    *Known = FALSE;
+    RtlZeroMemory(Display, sizeof(*Display));
+    if (EFI_ERROR(BootServices->HandleProtocol(Handle, &FwPciIoGuid, (VOID**)&Display->PciIo)) ||
+        !Display->PciIo || !Display->PciIo->Pci.Read ||
+        EFI_ERROR(Display->PciIo->Pci.Read(Display->PciIo, EfiPciIoWidthUint32, 8, 1, &ClassCode)) ||
+        ClassCode == MAXULONG)
+    {
+        return FALSE;
+    }
+
+    if ((ClassCode >> 24) != 0x03 && (ClassCode >> 16) != 0x0001)
+    {
+        *Known = TRUE;
+        return FALSE;
+    }
+
+    if (!Display->PciIo->GetLocation ||
+        EFI_ERROR(Display->PciIo->GetLocation(Display->PciIo, &Display->Segment, &Display->Bus,
+                                             &Display->Device, &Display->Function)) ||
+        Display->Segment > 0xffff || Display->Bus > 0xff || Display->Device > 31 || Display->Function > 7)
+    {
+        return FALSE;
+    }
+
+    /* PCI class 03:00 is VGA; class 00:01 is a pre-PCI-2.0 VGA device. */
+    Display->Vga = (ClassCode >> 16) == 0x0300 || (ClassCode >> 16) == 0x0001;
+    *Known = TRUE;
+    return TRUE;
+}
+
+static
+VOID
+FwMacEnableVgaDecode(
+    _In_ EFI_PCI_IO_PROTOCOL* PciIo)
+{
+    UINT64 Current, Supported, Enable, After;
+    EFI_STATUS Status;
+    const UINT64 Decode = EFI_PCI_IO_ATTRIBUTE_MEMORY | EFI_PCI_IO_ATTRIBUTE_IO |
+                          EFI_PCI_IO_ATTRIBUTE_VGA_MEMORY | EFI_PCI_IO_ATTRIBUTE_VGA_IO;
+
+    if (!PciIo->Attributes ||
+        EFI_ERROR(PciIo->Attributes(PciIo, EfiPciIoAttributeOperationGet, 0, &Current)) ||
+        EFI_ERROR(PciIo->Attributes(PciIo, EfiPciIoAttributeOperationSupported, 0, &Supported)))
+    {
+        FwDebugPrint("iMac EFI: PCI attribute query unavailable; retaining firmware settings\n");
+        return;
+    }
+
+    Enable = Decode & Supported & ~Current;
+    if (!Enable)
+    {
+        FwDebugPrint("iMac EFI: no supported VGA decode attributes to enable\n");
+        return;
+    }
+
+    /* Ask the firmware PCI bus driver to route legacy VGA through the
+     * bridges; never enable bus mastering, rewrite BARs or touch ROMs. */
+    Status = PciIo->Attributes(PciIo, EfiPciIoAttributeOperationEnable, Enable, NULL);
+    if (!EFI_ERROR(Status) &&
+        !EFI_ERROR(PciIo->Attributes(PciIo, EfiPciIoAttributeOperationGet, 0, &After)) &&
+        (After & Enable) == Enable)
+    {
+        FwDebugPrint("iMac EFI: enabled supported display PCI/VGA decode attributes\n");
+        return;
+    }
+
+    /* A broken firmware can partially apply a failed request. Undo only
+     * newly requested bits, leaving the original scanout attributes alone. */
+    if (EFI_ERROR(PciIo->Attributes(PciIo, EfiPciIoAttributeOperationDisable, Enable, NULL)) ||
+        EFI_ERROR(PciIo->Attributes(PciIo, EfiPciIoAttributeOperationGet, 0, &After)) ||
+        (After & Decode) != (Current & Decode))
+        FwDebugPrint("iMac EFI: VGA decode request and rollback failed; restart without IMACDISPLAYCOMPAT\n");
+    else
+        FwDebugPrint("iMac EFI: VGA decode request failed; retained original PCI attributes\n");
+}
+
+static
+VOID
+FwMacDisplayCompatibility(
+    _Inout_ PCM_FRAMEBUF_DEVICE_DATA Data,
+    _In_ ULONGLONG Base,
+    _In_ ULONG Size,
+    _In_ ULONG Flags)
+{
+    EFI_BOOT_SERVICES* BootServices = GlobalSystemTable->BootServices;
+    EFI_HANDLE* Handles = NULL;
+    UINTN Count = 0, i, DisplayCount = 0, OwnerMatches = 0;
+    FW_MAC_DISPLAY_PCI Display, Owner = {0};
+    BOOLEAN HavePath = Data->PciLocationValid != 0;
+    BOOLEAN Complete = TRUE, Known, HaveOwner;
+    CHAR Message[128];
+
+    if (EFI_ERROR(BootServices->LocateHandleBuffer(ByProtocol, &FwPciIoGuid, NULL, &Count, &Handles)) ||
+        !Handles)
+    {
+        FwDebugPrint("iMac EFI: PCI I/O handles unavailable; retaining framebuffer handoff\n");
+        return;
+    }
+
+    for (i = 0; i < Count; ++i)
+    {
+        if (!FwMacDisplayPci(Handles[i], &Display, &Known))
+        {
+            if (!Known)
+                Complete = FALSE;
+            continue;
+        }
+
+        ++DisplayCount;
+        /* Trust a valid firmware path first; only query BAR apertures
+         * when the old Apple console could not identify its PCI device. */
+        if (HavePath ?
+            (Display.Segment == Data->PciSegment && Display.Bus == Data->PciBus &&
+             Display.Device == Data->PciDevice && Display.Function == Data->PciFunction) :
+            FwMacBarContainsFrameBuffer(Display.PciIo, Base, Size))
+        {
+            Owner = Display;
+            ++OwnerMatches;
+        }
+    }
+
+    HaveOwner = Complete && OwnerMatches == 1;
+    if (HaveOwner)
+    {
+        Data->PciSegment = (ULONG)Owner.Segment;
+        Data->PciBus = (ULONG)Owner.Bus;
+        Data->PciDevice = (ULONG)Owner.Device;
+        Data->PciFunction = (ULONG)Owner.Function;
+        Data->PciLocationValid = TRUE;
+        RtlStringCbPrintfA(Message, sizeof(Message), "iMac EFI: boot display PCI %04lx:%02lx:%02lx.%lu (%s)\n",
+                           Data->PciSegment, Data->PciBus, Data->PciDevice, Data->PciFunction,
+                           HavePath ? "firmware path" : "framebuffer BAR");
+        FwDebugPrint(Message);
+    }
+    else
+    {
+        FwDebugPrint("iMac EFI: no unambiguous framebuffer PCI owner; retained original handoff\n");
+    }
+
+    if (Flags & FW_FRAMEBUFFER_IMAC_VGA)
+    {
+        if (HaveOwner && Owner.Vga && DisplayCount == 1)
+            FwMacEnableVgaDecode(Owner.PciIo);
+        else
+            FwDebugPrint("iMac EFI: VGA decode change skipped (ambiguous or non-VGA display)\n");
+    }
+
+    BootServices->FreePool(Handles);
+}
+
 BOOLEAN
 FwGetFrameBuffer(
     _Out_ PCM_FRAMEBUF_DEVICE_DATA Data,
     _Out_ PULONGLONG Base,
-    _Out_ PULONG Size)
+    _Out_ PULONG Size,
+    _In_ ULONG Flags)
 {
     EFI_GRAPHICS_OUTPUT_PROTOCOL* Gop = NULL;
+    BOOLEAN Found;
 
-    if (!EFI_ERROR(GlobalSystemTable->BootServices->LocateProtocol(&FwGraphicsOutputGuid, NULL, (VOID**)&Gop)) &&
-        FwDescribeGop(Gop, Data, Base, Size))
-        return TRUE;
+    Found = !EFI_ERROR(GlobalSystemTable->BootServices->LocateProtocol(&FwGraphicsOutputGuid, NULL, (VOID**)&Gop)) &&
+            FwDescribeGop(Gop, Data, Base, Size);
 
-    return FwFindFrameBuffer(Data, Base, Size) || FwFindAppleScreen(Data, Base, Size);
+    if (!Found)
+        Found = FwFindFrameBuffer(Data, Base, Size) || FwFindAppleScreen(Data, Base, Size);
+
+    if (Flags & FW_FRAMEBUFFER_IMAC)
+    {
+        if (!Found)
+            FwDebugPrint("iMac EFI: no usable GOP/Apple framebuffer; display PCI workaround skipped\n");
+        else if (!Data->PciLocationValid || (Flags & FW_FRAMEBUFFER_IMAC_VGA))
+            FwMacDisplayCompatibility(Data, *Base, *Size, Flags);
+    }
+    return Found;
 }
 
 BOOLEAN

@@ -292,11 +292,15 @@ FwGetFirmwareResource(
 
 struct _CM_FRAMEBUF_DEVICE_DATA;
 
+#define FW_FRAMEBUFFER_IMAC          0x00000001
+#define FW_FRAMEBUFFER_IMAC_VGA      0x00000002
+
 BOOLEAN
 FwGetFrameBuffer(
     _Out_ struct _CM_FRAMEBUF_DEVICE_DATA* Data,
     _Out_ PULONGLONG Base,
-    _Out_ PULONG Size);
+    _Out_ PULONG Size,
+    _In_ ULONG Flags);
 
 BOOLEAN
 FwGetTime(

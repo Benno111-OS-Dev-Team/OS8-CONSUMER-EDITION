@@ -149,6 +149,23 @@ OslGetSystemIdentifier(
     return NT_SUCCESS(RtlStringCbPrintfA(Buffer, Size, "%s %s", Manufacturer, Product));
 }
 
+/* Only Intel EFI iMacs can use the PCI VGA compatibility path. */
+BOOLEAN
+OslIsIntelImac(VOID)
+{
+#if defined(_M_IX86) || defined(_M_AMD64)
+    PCSTR Manufacturer, Product, Version;
+
+    return FwUefiFirmware &&
+           SmbiosGetSystemStrings(&Manufacturer, &Product, &Version) &&
+           Manufacturer && Product &&
+           (!strcmp(Manufacturer, "Apple Inc.") || !strcmp(Manufacturer, "Apple Computer, Inc.")) &&
+           !strncmp(Product, "iMac", 4) && Product[4] >= '0' && Product[4] <= '9';
+#else
+    return FALSE;
+#endif
+}
+
 BOOLEAN
 OslIsSystemVersion(
     _In_ PCSTR Manufacturer,

@@ -474,12 +474,13 @@ OslUsesFrameBufferVideo(
     return (FrameBufferData != NULL) || (LoaderBlock->FirmwareInformation.FirmwareTypeEfi != 0);
 }
 
-/* F10 boot option: explicitly opt into the safe ISO read path. */
+/* F10 boot options: match a complete, case-insensitive flag token. */
 static
 BOOLEAN
-OslUsbCompatibilityRequested(PCSTR Options)
+OslFlagRequested(PCSTR Options, PCSTR Flag)
 {
     PCSTR End;
+    SIZE_T Length = strlen(Flag);
     while (*Options)
     {
         while (*Options == ' ' || *Options == '\t' || *Options == '/')
@@ -487,11 +488,18 @@ OslUsbCompatibilityRequested(PCSTR Options)
         End = Options;
         while (*End && *End != ' ' && *End != '\t')
             ++End;
-        if (End - Options == 9 && !_strnicmp(Options, "USBCOMPAT", 9))
+        if ((SIZE_T)(End - Options) == Length && !_strnicmp(Options, Flag, Length))
             return TRUE;
         Options = End;
     }
     return FALSE;
+}
+
+static
+BOOLEAN
+OslUsbCompatibilityRequested(PCSTR Options)
+{
+    return OslFlagRequested(Options, "USBCOMPAT");
 }
 
 static
@@ -650,7 +658,7 @@ OslMain(VOID)
     if (!NT_SUCCESS(RtlGUIDFromString(&EntryId, &LoaderBlock->Extension->BootIdentifier)))
         OslTrace("OS loader: the boot entry %ls has no GUID identifier", Entry->Id);
 
-    LoaderBlock->ConfigurationRoot = OslBuildConfigurationTree(LoaderBlock);
+    LoaderBlock->ConfigurationRoot = OslBuildConfigurationTree(LoaderBlock, OslFlagRequested(Options, "IMACDISPLAYCOMPAT"));
 
     FwBootPercent = 75;
     FwBootStatus("OS Loader: loading system registry and kernel files");
