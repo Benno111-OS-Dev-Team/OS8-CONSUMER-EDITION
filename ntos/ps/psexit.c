@@ -377,6 +377,16 @@ PspExitProcess(
 
     if (!LastThread) return;
 
+    if (Process->ExitStatus != STATUS_SUCCESS)
+    {
+        DbgPrintEx(DPFLTR_DEFAULT_ID,
+                   NT_ERROR(Process->ExitStatus) ? DPFLTR_ERROR_LEVEL : DPFLTR_WARNING_LEVEL,
+                   "OS process exit: %.15s PID %p status 0x%08lx\n",
+                   (PCSTR)Process->ImageFileName,
+                   Process->UniqueProcessId,
+                   Process->ExitStatus);
+    }
+
     if (Process->BreakOnTermination)
     {
         PspCatchCriticalBreak("Terminating critical process 0x%p (%s), exit status 0x%08lx\n",

@@ -3080,10 +3080,11 @@ BasepCreateUserProcess(IN HANDLE UserToken,
     struct
     {
         SIZE_T TotalLength;
-        PS_ATTRIBUTE Attributes[13];
+        PS_ATTRIBUTE Attributes[14];
     } AttributeBuffer;
     HANDLE LowBoxToken = NULL;
     ULONG JobIndex;
+    SIZE_T HandleIndex;
     BASE_API_MESSAGE CsrMessage;
     PBASE_CREATE_PROCESS CreateProcessMessage;
     PPS_ATTRIBUTE_LIST AttributeList = (PPS_ATTRIBUTE_LIST)&AttributeBuffer;
@@ -3163,7 +3164,20 @@ BasepCreateUserProcess(IN HANDLE UserToken,
     }
 
     RtlNormalizeProcessParams(ProcessParameters);
-    if (!InheritHandles) ProcessParameters->CurrentDirectory.Handle = NULL;
+    if (!InheritHandles || CurrentDirectoryName || ParentProcess != NtCurrentProcess())
+        ProcessParameters->CurrentDirectory.Handle = NULL;
+    else if (HandleList && ProcessParameters->CurrentDirectory.Handle)
+    {
+        HANDLE DirectoryHandle = (HANDLE)((ULONG_PTR)ProcessParameters->CurrentDirectory.Handle &
+                                          ~(ULONG_PTR)OBJ_HANDLE_TAGBITS);
+        for (HandleIndex = 0; HandleIndex < HandleCount; HandleIndex++)
+        {
+            if (HandleList[HandleIndex] == DirectoryHandle)
+                break;
+        }
+        if (HandleIndex == HandleCount)
+            ProcessParameters->CurrentDirectory.Handle = NULL;
+    }
     ProcessParameters->StartingX = StartupInfo->dwX;
     ProcessParameters->StartingY = StartupInfo->dwY;
     ProcessParameters->CountX = StartupInfo->dwXSize;
@@ -3307,6 +3321,13 @@ BasepCreateUserProcess(IN HANDLE UserToken,
         AttributeList->Attributes[AttributeCount].Attribute = PS_ATTRIBUTE_HANDLE_LIST;
         AttributeList->Attributes[AttributeCount].Size = HandleCount * sizeof(HANDLE);
         AttributeList->Attributes[AttributeCount].ValuePtr = (PVOID)HandleList;
+        AttributeCount++;
+    }
+    if (Extended->JobCount && !JobHandle)
+    {
+        AttributeList->Attributes[AttributeCount].Attribute = PS_ATTRIBUTE_JOB_LIST;
+        AttributeList->Attributes[AttributeCount].Size = (SIZE_T)Extended->JobCount * sizeof(HANDLE);
+        AttributeList->Attributes[AttributeCount].ValuePtr = Extended->JobList;
         AttributeCount++;
     }
     if (Extended->BnoIsolation && Extended->BnoIsolation->IsolationEnabled)
@@ -3472,13 +3493,17 @@ BasepCreateUserProcess(IN HANDLE UserToken,
         if (!NT_SUCCESS(Status)) goto Failure;
     }
 
-    for (JobIndex = 0; JobIndex < Extended->JobCount; JobIndex++)
+    for (JobIndex = 0; JobHandle && JobIndex < Extended->JobCount; JobIndex++)
     {
         Status = NtAssignProcessToJobObject(Extended->JobList[JobIndex], ProcessHandle);
         if (!NT_SUCCESS(Status)) goto Failure;
     }
 
-    if (!(CreationFlags & CREATE_SUSPENDED)) NtResumeThread(ThreadHandle, &ResumeCount);
+    if (!(CreationFlags & CREATE_SUSPENDED))
+    {
+        Status = NtResumeThread(ThreadHandle, &ResumeCount);
+        if (!NT_SUCCESS(Status)) goto Failure;
+    }
     ProcessInformation->hProcess = ProcessHandle;
     ProcessInformation->hThread = ThreadHandle;
     ProcessInformation->dwProcessId = HandleToUlong(ClientId.UniqueProcess);
@@ -3486,6 +3511,7 @@ BasepCreateUserProcess(IN HANDLE UserToken,
     return TRUE;
 
 Failure:
+    DPRINT1("CreateProcess: process startup failed, status 0x%08lx\n", Status);
     if (ProcessParameters) RtlDestroyProcessParameters(ProcessParameters);
     if (ProcessHandle) NtTerminateProcess(ProcessHandle, Status);
     if (ThreadHandle) NtClose(ThreadHandle);
@@ -5779,7 +5805,15 @@ StartScan:
     /* Finally, resume the thread to actually get the process started */
     if (!(dwCreationFlags & CREATE_SUSPENDED))
     {
-        NtResumeThread(ThreadHandle, &ResumeCount);
+        Status = NtResumeThread(ThreadHandle, &ResumeCount);
+        if (!NT_SUCCESS(Status))
+        {
+            DPRINT1("CreateProcess: initial thread resume failed, status 0x%08lx\n", Status);
+            NtTerminateProcess(ProcessHandle, Status);
+            BaseSetLastNTError(Status);
+            Result = FALSE;
+            goto Quickie;
+        }
     }
 
 VdmShortCircuit:
