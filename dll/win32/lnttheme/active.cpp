@@ -11,6 +11,7 @@
 #include <cmath>
 
 #include <winreg.h>
+#include <libernt/osmaintheme.h>
 
 using namespace LntTheme;
 
@@ -19,7 +20,13 @@ LntTheme::ReadSelection(PCWSTR Value, std::wstring &Name)
 {
     WCHAR Buffer[MAX_PATH];
     DWORD Size = sizeof(Buffer), Type = 0;
+    PCWSTR Effective = OsMainThemeSelection(Value);
 
+    if (Effective)
+    {
+        Name = Effective;
+        return !Name.empty();
+    }
     if (RegGetValueW(HKEY_CURRENT_USER, LNT_THEME_KEY, Value, RRF_RT_REG_SZ, &Type, Buffer, &Size) != ERROR_SUCCESS)
         return false;
     Name = Buffer;
@@ -35,6 +42,8 @@ LntTheme::ThemeRoots(VOID)
     for (auto Template : Templates)
     {
         WCHAR Path[MAX_PATH];
+        if (Template == Templates[0] && OsMainThemeActive())
+            continue;
         DWORD Length = ExpandEnvironmentStringsW(Template, Path, ARRAYSIZE(Path));
 
         if (Length && Length <= ARRAYSIZE(Path) && !wcschr(Path, L'%'))

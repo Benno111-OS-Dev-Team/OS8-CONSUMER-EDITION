@@ -363,6 +363,7 @@ typedef struct _LNT_PANEL_LAYOUT
 #define LNT_PANEL_THEME_DOCK 0x1
 #define LNT_PANEL_CUSTOMIZED 0x2
 #define LNT_PANEL_ICON_TASKBAR 0x4
+#define LNT_PANEL_OS_MAIN_DEFAULT 0x8
 
 static inline BOOL
 LntPanelIsDock(const LNT_PANEL_LAYOUT *Layout)

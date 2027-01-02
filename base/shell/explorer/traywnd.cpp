@@ -5572,6 +5572,12 @@ ChangePos:
     {
         if (lParam && lstrcmpiW((LPCWSTR)lParam, L"ImmersiveColorSet") == 0)
             OnThemeChanged(WM_THEMECHANGED, 0, 0, bHandled);
+        if (lParam && lstrcmpiW((LPCWSTR)lParam, OSSHELL_FEATURE_CHANGE) == 0)
+        {
+            OnThemeChanged(WM_THEMECHANGED, 0, 0, bHandled);
+            for (UINT i = 0; i < m_SecondaryTrayCount; ++i)
+                m_SecondaryTrays[i]->PostMessage(WM_THEMECHANGED, 0, 0);
+        }
 
         if (wParam == SPI_SETDESKWALLPAPER)
         {

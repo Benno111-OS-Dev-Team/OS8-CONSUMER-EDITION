@@ -1605,8 +1605,7 @@ public:
             { CSIDL_PROGRAM_FILES, L"Internet Explorer\\iexplore.exe", L"" },
             { CSIDL_SYSTEM, L"lntget.exe", L"gui" },
         };
-        LNT_PANEL_LAYOUT Layout;
-        if (!ShellActiveDock(&Layout) || !(Layout.Flags & LNT_PANEL_ICON_TASKBAR))
+        if (!ShellShouldSeedOsPins(OSSHELL_FEATURE_START_PINS))
             return NULL;
         DWORD Size = 0;
         LONG Error = RegGetValueW(HKEY_CURRENT_USER, START_PINS_KEY, START_PINS_VALUE, RRF_RT_ANY, NULL, NULL, &Size);

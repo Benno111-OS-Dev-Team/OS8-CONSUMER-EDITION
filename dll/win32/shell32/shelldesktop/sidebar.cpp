@@ -7,9 +7,9 @@
 
 #include "shelldesktop.h"
 #include <libernt/osshelllayout.h>
+#include <libernt/osshellfeatures.h>
 
 #define SIDEBAR_CLASS L"OSDesktopSidebar"
-#define SIDEBAR_KEY L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced"
 #define SIDEBAR_FIRST_BUTTON 100
 
 struct SIDEBAR_ITEM
@@ -382,7 +382,7 @@ static BOOL
 ReadSidebarPreference(PCWSTR Name, BOOL Fallback)
 {
     DWORD Value, Size = sizeof(Value);
-    if (RegGetValueW(HKEY_CURRENT_USER, SIDEBAR_KEY, Name, RRF_RT_REG_DWORD, NULL, &Value, &Size) != ERROR_SUCCESS)
+    if (RegGetValueW(HKEY_CURRENT_USER, OSSHELL_FEATURE_KEY, Name, RRF_RT_REG_DWORD, NULL, &Value, &Size) != ERROR_SUCCESS)
         return Fallback;
     return Value != 0;
 }
@@ -405,7 +405,7 @@ BOOL
 DesktopSidebarReserve(HWND Sidebar, RECT *Area, RECT *Bounds, UINT Dpi)
 {
     OSSHELL_RECT Primary = {Area->left, Area->top, Area->right, Area->bottom}, Work, Side;
-    if (!Sidebar || !OsShellSidebarLayout(&Primary, Dpi, ReadSidebarPreference(L"OSDesktopSidebar", TRUE),
+    if (!Sidebar || !OsShellSidebarLayout(&Primary, Dpi, OsShellFeatureEnabled(OSSHELL_FEATURE_SIDEBAR),
                                           ReadSidebarPreference(L"OSDesktopSidebarLeft", FALSE), &Work, &Side))
         return FALSE;
     SetRect(Area, Work.left, Work.top, Work.right, Work.bottom);

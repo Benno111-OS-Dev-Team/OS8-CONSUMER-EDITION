@@ -8,6 +8,7 @@
 #pragma once
 
 #include <winreg.h>
+#include <libernt/osfeatureflags.h>
 
 #define REACTOS_DWM_SETTINGS_KEY L"Software\\ReactOS\\DWM"
 #define REACTOS_PERSONALIZE_KEY L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"
@@ -44,6 +45,8 @@ DwmSettingsReadColorScheme(void)
 {
     DWORD Value;
 
+    if (OsSystemFeatureEnabled(OS_FEATURE_MAIN_THEME))
+        return OsSystemFeatureEnabled(OS_FEATURE_MAIN_THEME_LIGHT) ? DWM_COLOR_SCHEME_LIGHT : DWM_COLOR_SCHEME_DARK;
     if (DwmSettingsQueryDword(REACTOS_PERSONALIZE_KEY, L"SystemUsesLightTheme", &Value))
         return Value ? DWM_COLOR_SCHEME_LIGHT : DWM_COLOR_SCHEME_DARK;
     if (DwmSettingsQueryDword(REACTOS_DWM_SETTINGS_KEY, REACTOS_DWM_COLOR_SCHEME, &Value) &&

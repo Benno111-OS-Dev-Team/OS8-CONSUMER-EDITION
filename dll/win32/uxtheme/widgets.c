@@ -9,6 +9,7 @@
 
 #include <winreg.h>
 #include <libernt/lnttheme.h>
+#include <libernt/osmaintheme.h>
 
 typedef HRESULT(WINAPI *PFN_OPEN_WIDGET_STYLE)(HLNTWIDGETSTYLE *);
 typedef VOID(WINAPI *PFN_CLOSE_WIDGET_STYLE)(HLNTWIDGETSTYLE);
@@ -47,7 +48,10 @@ SelectionSet(PCWSTR Value)
 {
     WCHAR Name[MAX_PATH];
     DWORD Size = sizeof(Name);
+    PCWSTR Effective = OsMainThemeSelection(Value);
 
+    if (Effective)
+        return Effective[0] != 0;
     return RegGetValueW(HKEY_CURRENT_USER, LNT_THEME_KEY, Value, RRF_RT_REG_SZ, NULL, Name, &Size) == ERROR_SUCCESS &&
            Name[0];
 }
@@ -356,6 +360,8 @@ UXTHEME_ApplySchemeColors(VOID)
     HLNTCOLORS Scheme = NULL;
     HMODULE Engine;
 
+    if (OsSystemFeatureEnabled(OS_FEATURE_MAIN_THEME) && !OsMainThemeActive())
+        return;
     if (!SelectionSet(LNT_THEME_VALUE_COLORS) || !(Engine = UXTHEME_ThemeEngine()))
         return;
     pLoadActiveScheme = (PFN_LOAD_ACTIVE_SCHEME)GetProcAddress(Engine, "LntThemeLoadActiveColorScheme");

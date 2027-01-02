@@ -49,6 +49,7 @@
 #include <ui/rosdlgs.h>
 #include <shellutils.h>
 #include <libernt/trayicons.h>
+#include <libernt/osshellfeatures.h>
 
 typedef HRESULT(WINAPI *PFN_LNT_OPEN_ACTIVE_STYLE)(DWORD, HLNTSTYLE *);
 typedef VOID(WINAPI *PFN_LNT_CLOSE_STYLE)(HLNTSTYLE);
@@ -115,6 +116,17 @@ ShellActiveDock(PLNT_PANEL_LAYOUT Layout)
     const SHELL_THEME_ENGINE *Engine = ShellThemeEngine();
 
     return Engine && Engine->ActivePanelLayout(Layout) == S_OK && LntPanelIsDock(Layout);
+}
+
+static inline BOOL
+ShellShouldSeedOsPins(PCWSTR Feature)
+{
+    const SHELL_THEME_ENGINE *Engine = ShellThemeEngine();
+    LNT_PANEL_LAYOUT Layout;
+
+    return OsShellFeatureEnabled(Feature) && Engine && Engine->ActivePanelLayout(&Layout) == S_OK &&
+           ((Layout.Flags & LNT_PANEL_OS_MAIN_DEFAULT) ||
+            (LntPanelIsDock(&Layout) && (Layout.Flags & LNT_PANEL_ICON_TASKBAR)));
 }
 
 static inline INT

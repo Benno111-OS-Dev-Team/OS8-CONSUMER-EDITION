@@ -997,9 +997,8 @@ TaskbarPin_SeedDefaults()
     CStringW Folder;
     CAtlArray<TASKBAR_PIN_ORDER> Order;
     DWORD Error;
-    LNT_PANEL_LAYOUT Layout;
 
-    if (!ShellActiveDock(&Layout) || !(Layout.Flags & LNT_PANEL_ICON_TASKBAR))
+    if (!ShellShouldSeedOsPins(OSSHELL_FEATURE_TASKBAR_PINS))
         return;
 
     if (TaskbarPin_IsDisabled() || FAILED(GetTaskbarPinFolder(FALSE, Folder)))

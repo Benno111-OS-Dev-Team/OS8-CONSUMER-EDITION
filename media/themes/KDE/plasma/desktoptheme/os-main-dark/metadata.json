@@ -1,0 +1,17 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Ahmed ARIF",
+                "Email": "arif.ing@outlook.com"
+            }
+        ],
+        "Category": "",
+        "Description": "Native Plasma assets adapted to the OS-MAIN desktop palette",
+        "Id": "os-main-dark",
+        "License": "GPL-2.0-or-later",
+        "Name": "OS-MAIN Dark",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

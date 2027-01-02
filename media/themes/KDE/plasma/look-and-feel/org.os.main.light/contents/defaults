@@ -1,0 +1,18 @@
+[kdeglobals][General]
+ColorScheme=OSMainLight
+AccentColor=37,99,235
+font=Segoe UI Variable Text,10
+
+[kdeglobals][KDE]
+widgetStyle=Breeze
+
+[plasmarc][Theme]
+name=os-main-light
+
+[kwinrc][org.kde.kdecoration2]
+library=org.kde.kwin.aurorae
+theme=__aurorae__svg__os-main-light
+
+[LiberNT:Mode]
+Light=org.os.main.light
+Dark=org.os.main.dark

@@ -42,12 +42,16 @@ AccentShade(int index, COLORREF fallback)
 COLORREF
 AccentFromPalette(BOOL dark)
 {
+    if (OsSystemFeatureEnabled(OS_FEATURE_MAIN_THEME))
+        return OsSystemFeatureEnabled(OS_FEATURE_MAIN_THEME_LIGHT) ? RGB(37, 99, 235) : RGB(99, 102, 241);
     return dark ? AccentShade(1, RGB(121, 186, 255)) : AccentShade(4, RGB(0, 96, 190));
 }
 
 COLORREF
 SystemAccent(BOOL dark)
 {
+    if (OsSystemFeatureEnabled(OS_FEATURE_MAIN_THEME))
+        return OsSystemFeatureEnabled(OS_FEATURE_MAIN_THEME_LIGHT) ? RGB(37, 99, 235) : RGB(99, 102, 241);
     return dark ? AccentShade(1, RGB(121, 186, 255)) : AccentShade(3, RGB(0, 113, 224));
 }
 

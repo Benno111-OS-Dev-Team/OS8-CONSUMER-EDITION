@@ -35,6 +35,7 @@
 #include <libernt/dwmframe.h>
 #include <libernt/uxundoc.h>
 #include <libernt/colorscheme.h>
+#include <libernt/osmaintheme.h>
 #include <undocuser.h>
 #include <dwmapi.h>
 #include <stdlib.h>
@@ -188,6 +189,22 @@ static void UXTHEME_LoadTheme(void)
         TRACE("Failed to open theme registry key\n");
 
 #ifdef __LIBERNT__
+    if (OsMainThemeActive())
+    {
+        static const WCHAR Suffix[] = L"\\Resources\\Themes\\Aero\\aero.msstyles";
+        WCHAR Windows[MAX_PATH];
+        UINT Length = GetWindowsDirectoryW(Windows, ARRAY_SIZE(Windows));
+
+        if (Length && Length < ARRAY_SIZE(szCurrentTheme) &&
+            Length + ARRAY_SIZE(Suffix) <= ARRAY_SIZE(szCurrentTheme))
+        {
+            lstrcpyW(szCurrentTheme, Windows);
+            lstrcatW(szCurrentTheme, Suffix);
+            lstrcpyW(szCurrentColor, L"NormalColor");
+            lstrcpyW(szCurrentSize, L"NormalSize");
+            bThemeActive = TRUE;
+        }
+    }
     if (bThemeActive && bKeepActive &&
         MSSTYLES_IsActiveTheme(szCurrentTheme,
                                szCurrentColor[0] ? szCurrentColor : NULL,
@@ -1595,8 +1612,14 @@ HRESULT WINAPI ReapplyThemeSysMetrics(VOID)
 
     if (UXTHEME_GetSystemMetrics(&metrics))
     {
-        UXTHEME_SaveSystemColors(&metrics);
+#ifdef __LIBERNT__
+        if (!OsSystemFeatureEnabled(OS_FEATURE_MAIN_THEME))
+#endif
+            UXTHEME_SaveSystemColors(&metrics);
         SystemParametersInfoW(SPI_SETFLATMENU, 0, (void *)(INT_PTR)metrics.flat_menu,
+#ifdef __LIBERNT__
+                              OsSystemFeatureEnabled(OS_FEATURE_MAIN_THEME) ? SPIF_SENDCHANGE :
+#endif
                               SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
     }
 
@@ -1956,6 +1979,10 @@ BOOLEAN WINAPI ShouldSystemUseDarkMode(void)
 {
     DWORD light_theme = TRUE, light_theme_size = sizeof(light_theme);
 
+#ifdef __LIBERNT__
+    if (OsMainThemeActive())
+        return !OsSystemFeatureEnabled(OS_FEATURE_MAIN_THEME_LIGHT);
+#endif
     RegGetValueW(HKEY_CURRENT_USER,
                  L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
                  L"SystemUsesLightTheme", RRF_RT_REG_DWORD, NULL, &light_theme, &light_theme_size);
@@ -1979,6 +2006,10 @@ BOOLEAN WINAPI ShouldAppsUseDarkMode(void)
     if (Mode == PreferredAppModeForceLight)
         return FALSE;
 
+#ifdef __LIBERNT__
+    if (OsMainThemeActive())
+        return !OsSystemFeatureEnabled(OS_FEATURE_MAIN_THEME_LIGHT);
+#endif
     RegGetValueW(HKEY_CURRENT_USER,
                  L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
                  L"AppsUseLightTheme", RRF_RT_REG_DWORD, NULL, &light_theme, &light_theme_size);

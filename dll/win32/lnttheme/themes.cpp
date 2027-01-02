@@ -14,6 +14,8 @@
 #include <libernt/colorscheme.h>
 #include <libernt/dwmframe.h>
 #include <libernt/lntspi.h>
+#include <libernt/osshellfeatures.h>
+#include <libernt/osmaintheme.h>
 #include <libernt/undocuser.h>
 #include <uxtheme.h>
 #include <libernt/uxundoc.h>
@@ -388,8 +390,21 @@ UpdateSystemColors(HKEY Key)
     HLNTCOLORS Scheme = NULL;
     COLORREF Colors[COLOR_MENUBAR + 1];
 
+    if (OsSystemFeatureEnabled(OS_FEATURE_MAIN_THEME) && !OsMainThemeActive())
+        return;
+
     if (LntThemeLoadActiveColorScheme(&Scheme) == S_OK && LntThemeGetSysColors(Scheme, Colors, COLOR_MENUBAR + 1) == S_OK)
     {
+        if (OsSystemFeatureEnabled(OS_FEATURE_MAIN_THEME))
+        {
+            INT Elements[COLOR_MENUBAR + 1];
+
+            for (INT i = 0; i <= COLOR_MENUBAR; ++i)
+                Elements[i] = i;
+            UserSetSysColorTable(FALSE, COLOR_MENUBAR + 1, Elements, Colors);
+            LntThemeCloseColorScheme(Scheme);
+            return;
+        }
         DWORD Mode = Luma(SchemeColor(Scheme, LntColorSetWindow, LntColorStateActive, LntBackgroundNormal)) < 0.5
                          ? DWM_COLOR_SCHEME_DARK
                          : DWM_COLOR_SCHEME_LIGHT;
@@ -410,7 +425,7 @@ UpdateSystemColors(HKEY Key)
         SetSystemColors(Colors, Colors);
         DwmSettingsWriteColorScheme(Mode);
     }
-    else if (HasSaved)
+    else if (HasSaved && !OsSystemFeatureEnabled(OS_FEATURE_MAIN_THEME))
     {
         DWORD SavedMode[ModeValueCount * 2], ModeSize = sizeof(SavedMode), ModeType = 0;
 
@@ -1059,7 +1074,8 @@ BroadcastThemeChange(bool Hold = false, bool UpdateThemePalette = true)
     if (UpdateThemePalette &&
         RegOpenKeyExW(HKEY_CURRENT_USER, LNT_THEME_KEY, 0, KEY_QUERY_VALUE | KEY_SET_VALUE, &Key) == ERROR_SUCCESS)
     {
-        UpdateSystemFonts(Key, Fonts);
+        if (!OsSystemFeatureEnabled(OS_FEATURE_MAIN_THEME))
+            UpdateSystemFonts(Key, Fonts);
         UpdateSystemColors(Key);
         RegCloseKey(Key);
     }
@@ -1360,6 +1376,9 @@ WriteGlobalThemeSelection(PCWSTR Id)
 extern "C" HRESULT WINAPI
 LntThemeApplyGlobalTheme(PCWSTR Id)
 {
+    if (OsSystemFeatureEnabled(OS_FEATURE_MAIN_THEME))
+        return E_ACCESSDENIED;
+
     HRESULT Hr = WriteGlobalThemeSelection(Id);
     if (FAILED(Hr))
         return Hr;
@@ -1390,6 +1409,9 @@ LntThemePublishDesktopEffects(VOID)
 extern "C" HRESULT WINAPI
 LntThemeSetPart(LNT_THEME_KIND Kind, PCWSTR Id)
 {
+    if (OsSystemFeatureEnabled(OS_FEATURE_MAIN_THEME))
+        return E_ACCESSDENIED;
+
     HKEY Key;
     LSTATUS Status;
 
@@ -1670,18 +1692,31 @@ ApplyPanelOptions(LNT_PANEL_LAYOUT &Layout)
 }
 
 static bool
+ActivePanelScript(std::wstring &Package, std::string &Script)
+{
+    std::wstring Id;
+    const bool HasLayout = ReadSelection(LNT_THEME_VALUE_LAYOUT, Id);
+
+    if (ActiveLayoutPackage(Package, Script))
+        return true;
+    if ((HasLayout && Id == LNT_LAYOUT_DEFAULT) ||
+        (!HasLayout && !ReadSelection(LNT_THEME_VALUE_GLOBAL, Id)))
+    {
+        Package = L"org.libernt.default";
+        return ReadLayoutScript(Package, Script);
+    }
+    return false;
+}
+
+static bool
 ActivePanel(std::vector<LayoutPanel> &Panels, LNT_PANEL_LAYOUT &Layout)
 {
     std::string Script;
-    std::wstring Id;
+    std::wstring Id, Package;
     bool Described = false;
-    bool HasLayout = ReadSelection(LNT_THEME_VALUE_LAYOUT, Id);
-    if (HasLayout && Id == LNT_LAYOUT_CLASSIC)
+    if (ReadSelection(LNT_THEME_VALUE_LAYOUT, Id) && Id == LNT_LAYOUT_CLASSIC)
         return false;
-    bool HasScript = ActiveLayoutScript(Script);
-    if (!HasScript && ((HasLayout && Id == LNT_LAYOUT_DEFAULT) ||
-                       (!HasLayout && !ReadSelection(LNT_THEME_VALUE_GLOBAL, Id))))
-        HasScript = ReadLayoutScript(L"org.libernt.default", Script);
+    const bool HasScript = ActivePanelScript(Package, Script);
 
     Layout.Location = LntPanelBottom;
     Layout.LengthMode = LntPanelLengthFill;
@@ -1694,6 +1729,16 @@ ActivePanel(std::vector<LayoutPanel> &Panels, LNT_PANEL_LAYOUT &Layout)
         Described = !Panels.empty() || Script.find("org.kde.plasma.desktop.defaultPanel") != std::string::npos;
         if (!Panels.empty())
             Layout = Panels[0].Layout;
+        if ((!_wcsicmp(Package.c_str(), L"org.libernt.default") || OsMainThemePackage(Package.c_str())) &&
+            (Layout.Flags & LNT_PANEL_ICON_TASKBAR))
+        {
+            Layout.Flags |= LNT_PANEL_OS_MAIN_DEFAULT;
+            if (!OsShellFeatureEnabled(OSSHELL_FEATURE_PANEL))
+            {
+                Layout.Height = 0;
+                Layout.Flags &= ~LNT_PANEL_ICON_TASKBAR;
+            }
+        }
     }
     return ApplyPanelOptions(Layout) || Described;
 }
@@ -1786,14 +1831,20 @@ extern "C" HRESULT WINAPI
 LntThemeGetActiveLauncher(LNT_LAUNCHER *Launcher)
 {
     std::string Script;
+    std::wstring Package;
 
     if (!Launcher)
         return E_INVALIDARG;
     *Launcher = LntLauncherDefault;
     try
     {
-        if (ActiveLayoutScript(Script))
+        if (ActivePanelScript(Package, Script))
+        {
             *Launcher = LayoutLauncher(Script);
+            if ((!_wcsicmp(Package.c_str(), L"org.libernt.default") || OsMainThemePackage(Package.c_str())) &&
+                !OsShellFeatureEnabled(OSSHELL_FEATURE_START_MENU))
+                *Launcher = LntLauncherKickoff;
+        }
     }
     catch (...)
     {
@@ -1906,6 +1957,9 @@ ClearThemeSelection(VOID)
 extern "C" HRESULT WINAPI
 LntThemeClearSelection(VOID)
 {
+    if (OsSystemFeatureEnabled(OS_FEATURE_MAIN_THEME))
+        return E_ACCESSDENIED;
+
     HRESULT Hr = ClearThemeSelection();
     if (FAILED(Hr))
         return Hr;
@@ -1927,6 +1981,9 @@ LntThemeClearSelection(VOID)
 extern "C" HRESULT WINAPI
 LntThemeApplySystemTheme(PCWSTR Id)
 {
+    if (OsSystemFeatureEnabled(OS_FEATURE_MAIN_THEME))
+        return E_ACCESSDENIED;
+
     typedef BOOL(WINAPI *PFN_IS_THEME_ACTIVE)(VOID);
     typedef HRESULT(WINAPI *PFN_SET_SYSTEM_VISUAL_STYLE)(PCWSTR, PCWSTR, PCWSTR, UINT);
 

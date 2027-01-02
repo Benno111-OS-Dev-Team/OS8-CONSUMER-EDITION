@@ -1,0 +1,11 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Id": "org.os.main.light",
+        "Name": "OS-MAIN Light",
+        "Description": "OS-MASTER main desktop theme port",
+        "Version": "1.0",
+        "License": "GPL-2.0-or-later"
+    },
+    "X-Plasma-APIVersion": "2"
+}

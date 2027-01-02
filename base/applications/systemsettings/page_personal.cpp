@@ -14,6 +14,8 @@ extern "C"
 #include <uxtheme.h>
 #include <uxundoc.h>
 #include <libernt/lnttheme.h>
+#include <libernt/osshellfeatures.h>
+#include <libernt/osmaintheme.h>
 #include <shobjidl.h>
 #include <algorithm>
 
@@ -98,7 +100,10 @@ ThemeSelection(LPCWSTR Value)
 {
     WCHAR Text[MAX_PATH] = L"";
     DWORD Size = sizeof(Text);
+    PCWSTR Effective = OsMainThemeSelection(Value);
 
+    if (Effective)
+        return Effective;
     if (RegGetValueW(HKEY_CURRENT_USER, LNT_THEME_KEY, Value, RRF_RT_REG_SZ, NULL, Text, &Size) != ERROR_SUCCESS)
         Text[0] = 0;
     return Text;
@@ -336,8 +341,10 @@ AddThemeChoice(PageBuilder &page, ThemeList Themes)
         if (Selected == 0 && !lstrcmpiW(Current.c_str(), Themes[i].first.c_str()))
             Selected = (int)i + 2;
     }
-    page.Choice(Str(IDS_THEME), Str(IDS_THEME_DESC), L"paint_brush_20_regular", Options, Selected,
-                [Ids](int index) { ApplyThemeChoice(index, Ids); }).Keywords = Str(IDS_THEME_KEYWORDS);
+    SettingRow &row = page.Choice(Str(IDS_THEME), Str(IDS_THEME_DESC), L"paint_brush_20_regular", Options, Selected,
+                                  [Ids](int index) { ApplyThemeChoice(index, Ids); });
+    row.Keywords = Str(IDS_THEME_KEYWORDS);
+    row.Enabled = !OsSystemFeatureEnabled(OS_FEATURE_MAIN_THEME);
 }
 
 static void
@@ -354,7 +361,7 @@ AddThemeMode(PageBuilder &page, const std::vector<std::wstring> &Names)
     Ids.push_back(Light);
     Ids.push_back(Dark);
 
-    page.Choice(Str(IDS_THEME_MODE), std::wstring(), L"dark_theme_20_regular", Names,
+    SettingRow &row = page.Choice(Str(IDS_THEME_MODE), std::wstring(), L"dark_theme_20_regular", Names,
                 !lstrcmpiW(ThemeSelection(LNT_THEME_VALUE_GLOBAL).c_str(), Dark) ? 1 : 0,
                 [Ids](int index)
                 {
@@ -363,7 +370,9 @@ AddThemeMode(PageBuilder &page, const std::vector<std::wstring> &Names)
 
                     if (pApply && index >= 0 && index < (int)Ids.size())
                         pApply(Ids[index].c_str());
-                }).Keywords = Str(IDS_MODE_KEYWORDS);
+                });
+    row.Keywords = Str(IDS_MODE_KEYWORDS);
+    row.Enabled = !OsSystemFeatureEnabled(OS_FEATURE_MAIN_THEME);
 }
 
 static void
@@ -386,7 +395,7 @@ AddPartChoice(PageBuilder &page, UINT Title, UINT Detail, LPCWSTR Icon, std::vec
                                           pSet(Parts[index].Kind,
                                                Parts[index].Id.empty() ? NULL : Parts[index].Id.c_str());
                                   });
-    Row.Enabled = Enabled;
+    Row.Enabled = Enabled && !OsSystemFeatureEnabled(OS_FEATURE_MAIN_THEME);
     Row.Keywords = Str(IDS_THEME_KEYWORDS);
 }
 
@@ -413,6 +422,46 @@ AddThemePart(PageBuilder &page, UINT Title, UINT Detail, LPCWSTR Icon, LNT_THEME
     AddPartChoice(page, Title, Detail, Icon, Parts, Selected, Enabled);
 }
 
+static bool
+CanSetMachineFeatures()
+{
+    HKEY Key;
+    LSTATUS Status = RegOpenKeyExW(HKEY_LOCAL_MACHINE, OS_FEATURE_FLAGS_KEY, 0,
+                                   KEY_SET_VALUE | KEY_WOW64_64KEY, &Key);
+    if (Status == ERROR_FILE_NOT_FOUND || Status == ERROR_PATH_NOT_FOUND)
+        Status = RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"Software", 0, KEY_CREATE_SUB_KEY | KEY_WOW64_64KEY, &Key);
+    if (Status != ERROR_SUCCESS)
+        return false;
+    RegCloseKey(Key);
+    return true;
+}
+
+static void
+SetMachineFeature(PCWSTR Name, bool Enabled)
+{
+    HKEY Key;
+    DWORD Value = Enabled;
+    if (RegCreateKeyExW(HKEY_LOCAL_MACHINE, OS_FEATURE_FLAGS_KEY, 0, NULL, 0,
+                        KEY_SET_VALUE | KEY_WOW64_64KEY, NULL, &Key, NULL) != ERROR_SUCCESS)
+        return;
+    RegSetValueExW(Key, Name, 0, REG_DWORD, (const BYTE *)&Value, sizeof(Value));
+    RegCloseKey(Key);
+}
+
+static void
+AddMachineThemeFeatures(PageBuilder &page)
+{
+    const bool CanWrite = page.Indexing || CanSetMachineFeatures();
+
+    page.Group(Str(IDS_OS_SYSTEM_FEATURE_FLAGS));
+    page.Toggle(Str(IDS_OS_SYSTEM_THEME), Str(IDS_OS_SYSTEM_THEME_DESC), L"paint_brush_20_regular",
+                OsSystemFeatureEnabled(OS_FEATURE_MAIN_THEME) != 0,
+                [](int on) { SetMachineFeature(OS_FEATURE_MAIN_THEME, on != 0); }).Enabled = CanWrite;
+    page.Toggle(Str(IDS_OS_SYSTEM_THEME_LIGHT), Str(IDS_OS_SYSTEM_THEME_LIGHT_DESC), L"dark_theme_20_regular",
+                OsSystemFeatureEnabled(OS_FEATURE_MAIN_THEME_LIGHT) != 0,
+                [](int on) { SetMachineFeature(OS_FEATURE_MAIN_THEME_LIGHT, on != 0); }).Enabled = CanWrite;
+}
+
 void
 BuildPersonalization(PageBuilder &page)
 {
@@ -432,13 +481,14 @@ BuildPersonalization(PageBuilder &page)
         pEnum(CollectTheme, Themes);
     modes.push_back(Str(IDS_LIGHT));
     modes.push_back(Str(IDS_DARK));
+    AddMachineThemeFeatures(page);
     page.Group(Str(IDS_THEMES));
     AddThemeChoice(page, Themes[LntThemeKindGlobal]);
     if (page.Indexing || (themed && ThemeSelection(LNT_THEME_VALUE_GLOBAL).empty()))
     {
         SettingRow &mode = page.Choice(Str(IDS_THEME_MODE), std::wstring(), L"dark_theme_20_regular", modes,
                                        dark ? 1 : 0, [](int index) { SetDarkMode(index == 1); });
-        mode.Enabled = !schemed;
+        mode.Enabled = !schemed && !OsSystemFeatureEnabled(OS_FEATURE_MAIN_THEME);
         mode.Keywords = Str(IDS_MODE_KEYWORDS);
     }
     else if (themed)
@@ -1000,6 +1050,17 @@ AddTaskbarToggle(PageBuilder &page, UINT title, UINT detail, LPCWSTR icon, LPCWS
                 });
 }
 
+static void
+AddOsShellFeature(PageBuilder &page, UINT title, UINT detail, LPCWSTR icon, LPCWSTR feature, LPCWSTR broadcast = NULL)
+{
+    page.Toggle(Str(title), Str(detail), icon, OsShellFeatureEnabled(feature) != 0,
+                [feature, broadcast](int on)
+                {
+                    if (WriteDword(HKEY_CURRENT_USER, OSSHELL_FEATURE_KEY, feature, on != 0) && broadcast)
+                        BroadcastSetting(broadcast);
+                });
+}
+
 void
 BuildTaskbar(PageBuilder &page)
 {
@@ -1012,14 +1073,19 @@ BuildTaskbar(PageBuilder &page)
     state = page.Indexing ? 0 : SHAppBarMessage(ABM_GETSTATE, &bar);
     AddTaskbarLayout(page);
 
+    page.Group(Str(IDS_OS_MAIN_DESKTOP_FEATURES));
+    AddOsShellFeature(page, IDS_OS_MAIN_PANEL, IDS_OS_MAIN_PANEL_DESC, L"panel_bottom_20_regular",
+                      OSSHELL_FEATURE_PANEL, OSSHELL_FEATURE_CHANGE);
+    AddOsShellFeature(page, IDS_OS_MAIN_START_MENU, IDS_OS_MAIN_START_MENU_DESC, L"apps_20_regular",
+                      OSSHELL_FEATURE_START_MENU);
+    AddOsShellFeature(page, IDS_OS_MAIN_TASKBAR_PINS, IDS_OS_MAIN_TASKBAR_PINS_DESC, L"apps_20_regular",
+                      OSSHELL_FEATURE_TASKBAR_PINS);
+    AddOsShellFeature(page, IDS_OS_MAIN_START_PINS, IDS_OS_MAIN_START_PINS_DESC, L"apps_20_regular",
+                      OSSHELL_FEATURE_START_PINS);
+
     page.Group(Str(IDS_OS_SIDEBAR_GROUP));
-    page.Toggle(Str(IDS_OS_SIDEBAR_VISIBLE), Str(IDS_OS_SIDEBAR_VISIBLE_DESC), L"desktop_20_regular",
-                ReadDword(HKEY_CURRENT_USER, ADVANCED_KEY, L"OSDesktopSidebar", 1) != 0,
-                [](int on)
-                {
-                    WriteDword(HKEY_CURRENT_USER, ADVANCED_KEY, L"OSDesktopSidebar", on != 0);
-                    BroadcastSetting(L"OSDesktopSidebar");
-                });
+    AddOsShellFeature(page, IDS_OS_SIDEBAR_VISIBLE, IDS_OS_SIDEBAR_VISIBLE_DESC, L"desktop_20_regular",
+                      OSSHELL_FEATURE_SIDEBAR, OSSHELL_FEATURE_SIDEBAR);
     page.Toggle(Str(IDS_OS_SIDEBAR_LEFT), Str(IDS_OS_SIDEBAR_LEFT_DESC), L"arrow_move_20_regular",
                 ReadDword(HKEY_CURRENT_USER, ADVANCED_KEY, L"OSDesktopSidebarLeft", 0) != 0,
                 [](int on)

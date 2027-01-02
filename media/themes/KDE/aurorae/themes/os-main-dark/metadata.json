@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "KWin/Decoration",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Ahmed ARIF",
+                "Email": "arif.ing@outlook.com"
+            }
+        ],
+        "Category": "",
+        "Description": "OS-MAIN palette and window-chrome metrics",
+        "Id": "os-main-dark",
+        "License": "GPL-2.0-or-later",
+        "Name": "OS-MAIN Dark",
+        "Version": "1.0"
+    }
+}
